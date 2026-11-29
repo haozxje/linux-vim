@@ -1,6 +1,6 @@
 " ╔══════════════════════════════════════════════════════════════════════════╗
 " ║  Author   : haozxje                                                      ║
-" ║  Version  : 7.211                                                        ║
+" ║  Version  : 7.213                                                        ║
 " ║  Modified : 2026-11-19                                                   ║
 " ║  Desc     : Personal GVIM configuration — themes, keymaps, WinList       ║
 " ║             (always-on) + on-demand NERDTree, statusline with            ║
@@ -3544,6 +3544,13 @@ if !exists('g:closed_file_stack')
     let g:closed_file_stack = []
 endif
 
+" Bộ đếm thứ tự đóng: mỗi lần đóng file/tab tăng 1. Nhờ nó mà Ctrl-Shift-T
+" biết cái nào vừa đóng sau cùng để khôi phục đúng thứ tự (LIFO thật sự),
+" thay vì "hễ có tab trong stack là ưu tiên tab".
+if !exists('g:closed_seq')
+    let g:closed_seq = 0
+endif
+
 let g:closed_file_stack_max = 20
 
 function! s:ClosedEntryPath(e) abort
@@ -3587,12 +3594,14 @@ function! ClosedFileStackPush() abort
     let l:tabidx = tabpagenr()
     let l:ord    = s:ContentWinOrdinal(bufnr('%'))
 
+    let g:closed_seq += 1
     let l:entry = {
         \ 'path':   l:name,
         \ 'tabid':  WinListGetTabID(),
         \ 'tabidx': l:tabidx,
         \ 'ord':    l:ord,
         \ 'w':      winwidth(0),
+        \ 'seq':    g:closed_seq,
         \ }
 
     call filter(g:closed_file_stack,
@@ -3894,9 +3903,24 @@ function! s:SnapshotTabLayout(tabnr) abort
             endif
         endfor
 
+        " Danh sách tab id nằm BÊN TRÁI tab này lúc đóng. Lúc khôi phục, vị trí
+        " được tính bằng "đứng sau tab sống cuối cùng trong danh sách này", nhờ
+        " vậy restore tab về đúng chỗ dù các tab khác đã đóng/mở xen kẽ.
+        let l:left = []
+        if a:tabnr > 1
+            for l:t in range(1, a:tabnr - 1)
+                call WinListEnsureTabID(l:t)
+                let l:ltid = WinListGetTabID(l:t)
+                if l:ltid !=# ''
+                    call add(l:left, l:ltid)
+                endif
+            endfor
+        endif
+
         return {
             \ 'index':  a:tabnr,
             \ 'tid':    l:tid,
+            \ 'left':   l:left,
             \ 'wins':   l:wins,
             \ 'dir':    l:dir,
             \ 'active': l:active,
@@ -3909,6 +3933,9 @@ endfunction
 
 function! s:PushClosedTab(snap) abort
     if empty(a:snap) || empty(get(a:snap, 'wins', [])) | return | endif
+
+    let g:closed_seq += 1
+    let a:snap.seq = g:closed_seq
 
     call s:RestoreLog(printf('PUSH-TAB index=%d tid=%s wins=%s',
         \ get(a:snap, 'index', -1), get(a:snap, 'tid', '<none>'),
@@ -3928,8 +3955,9 @@ function! s:PushClosedTab(snap) abort
     endif
 endfunction
 
-function! s:SnapshotAllTabLayouts() abort
-    if reltimefloat(reltime(g:tab_snapshot_last)) < 0.2
+function! s:SnapshotAllTabLayouts(...) abort
+    let l:force = a:0 > 0 && a:1
+    if !l:force && reltimefloat(reltime(g:tab_snapshot_last)) < 0.2
         return
     endif
     let g:tab_snapshot_last = reltime()
@@ -3951,6 +3979,14 @@ function! s:SnapshotAllTabLayouts() abort
         endif
     endfor
 endfunction
+
+" Đóng tab phải được ghi nhận NGAY lúc đóng (không đợi lần vẽ WinList sau), nếu
+" không thì seq của tab bị đóng dấu muộn hơn file vừa đóng sau nó -> Ctrl-Shift-T
+" lại chọn sai thứ tự.
+augroup HaozTabClosedSnap
+    autocmd!
+    autocmd TabClosed * silent! call timer_start(0, {-> s:SnapshotAllTabLayouts(1)})
+augroup END
 
 function! s:OpenSnapshotBuf(w) abort
     let l:nr   = get(a:w, 'nr', -1)
@@ -4007,6 +4043,20 @@ function! s:ApplySnapshotSizes(snap) abort
             \ ? 'resize ' . l:size : 'vertical resize ' . l:size
         silent! call win_execute(l:wid, l:cmd)
     endfor
+endfunction
+
+" Đếm xem có bao nhiêu tab đang sống nằm trong danh sách "bên trái" của tab
+" sắp khôi phục -> đó chính là vị trí 0-based cần tabmove tới.
+function! s:RestoreTargetIndex(left, cur_tids) abort
+    let l:target = 0
+    let l:i = 0
+    for l:tid in a:cur_tids
+        let l:i += 1
+        if index(a:left, l:tid) >= 0
+            let l:target = l:i
+        endif
+    endfor
+    return l:target
 endfunction
 
 function! ReopenLastClosedTab() abort
@@ -4071,7 +4121,20 @@ function! ReopenLastClosedTab() abort
             return 0
         endif
 
-        let l:target = l:snap.index - 1
+        " Vị trí: đứng ngay sau tab sống cuối cùng vốn nằm bên trái nó. Không
+        " dùng thẳng l:snap.index vì khi đóng nhiều tab, chỉ số cũ bị lệch ->
+        " tab restore ra "lung tung", không đúng chỗ.
+        let l:cur = []
+        for l:t in range(1, tabpagenr('$'))
+            let l:tid = WinListGetTabID(l:t)
+            if l:tid ==# '' || l:tid ==# get(l:snap, 'tid', '') | continue | endif
+            call add(l:cur, l:tid)
+        endfor
+
+        let l:target = s:RestoreTargetIndex(get(l:snap, 'left', []), l:cur)
+        if empty(get(l:snap, 'left', []))
+            let l:target = l:snap.index - 1
+        endif
         let l:target = max([0, min([l:target, tabpagenr('$') - 1])])
         silent! execute 'tabmove ' . l:target
     finally
@@ -4099,6 +4162,22 @@ function! ReopenLastClosedTab() abort
     return 1
 endfunction
 
+" Trả về 'tab', 'file' hoặc '' (không còn gì). Chọn thứ ĐÓNG SAU CÙNG theo
+" g:closed_seq, không phải "hễ có tab là ưu tiên tab" — trước đây đóng file A,
+" rồi đóng tab, rồi đóng file B thì Ctrl-Shift-T lại khôi phục TAB trước thay vì
+" file B -> đúng lỗi "restore lung tung, không restore đúng thứ tự file đóng".
+function! s:ClosedNextKind() abort
+    let l:ts = empty(g:closed_tab_stack)  ? -1 : get(g:closed_tab_stack[0],  'seq', -1)
+    let l:fs = empty(g:closed_file_stack) ? -1 : get(g:closed_file_stack[0], 'seq', -1)
+
+    if l:ts < 0 && l:fs < 0
+        return ''
+    elseif l:ts >= l:fs
+        return 'tab'
+    endif
+    return 'file'
+endfunction
+
 function! ReopenLastClosed() abort
     if empty(g:closed_tab_stack) && empty(g:closed_file_stack)
         echo 'Ctrl-Shift-T: nothing left to restore (empty stack).'
@@ -4106,9 +4185,15 @@ function! ReopenLastClosed() abort
         return 0
     endif
 
-    if !empty(g:closed_tab_stack)
+    let l:kind = s:ClosedNextKind()
+    call s:RestoreLog(printf('NEXT kind=%s tabseq=%d fileseq=%d',
+        \ l:kind,
+        \ empty(g:closed_tab_stack)  ? -1 : get(g:closed_tab_stack[0],  'seq', -1),
+        \ empty(g:closed_file_stack) ? -1 : get(g:closed_file_stack[0], 'seq', -1)))
+
+    if l:kind ==# 'tab'
         call ReopenLastClosedTab()
-    else
+    elseif l:kind ==# 'file'
         silent! call ReopenLastClosedFile()
     endif
 endfunction
