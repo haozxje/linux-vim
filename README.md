@@ -2,11 +2,9 @@
 
 # Vim / GVim config — Hướng dẫn sử dụng
 
-Bộ cấu hình Vim & GVim cá nhân, chạy tốt trên **Linux/X11** (đã dùng hằng ngày trên máy
-VNC). Mục tiêu: đọc/ghi chú nhanh, ít bấm nhầm, và **không lag** khi mở nhiều tab.
+Bộ cấu hình Vim & GVim cá nhân, chạy tốt trên **Linux/X11** (đã dùng hằng ngày trên máy VNC). Mục tiêu: đọc/ghi chú nhanh, ít bấm nhầm, và **không lag** khi mở nhiều tab.
 
-> Trong GVim bấm **`F1`** để xem manual đầy đủ (bản trong file này là bản rút gọn cho
-> người mới).
+> Trong GVim bấm **`F1`** để xem manual đầy đủ (bản trong file này là bản rút gọn cho > người mới).
 
 ---
 
@@ -29,8 +27,7 @@ cp .gvimrc ~/.gvimrc
 mkdir -p ~/.vim && cp -r .vim/* ~/.vim/
 ```
 
-Sau đó mở **GVim**. Nếu mở bằng `vim` trong terminal thì `.gvimrc` không được nạp —
-một số phím tắt riêng của GVim sẽ không có.
+Sau đó mở **GVim**. Nếu mở bằng `vim` trong terminal thì `.gvimrc` không được nạp — một số phím tắt riêng của GVim sẽ không có.
 
 ### Yêu cầu
 
@@ -209,10 +206,7 @@ Bỏ các `<Plug>` nội bộ của plugin. In lại danh sách đang sống b�
 | `n` / `N` | kết quả tìm kế/trước + tự căn giữa màn hình |
 | `Ctrl-O` | mở netrw ngay trong cửa sổ hiện tại; bấm lần 2 để quay lại file cũ |
 
-> Các phím `a h j k l s c v d x p o` bị **disable ở Normal mode trong GVim**
-> (trong `.gvimrc`) để một lần gõ lệch không xoá mất chữ. Điều hướng bằng phím
-> mũi tên/chuột hoặc các phím ở trên. Chạy `vim` trong terminal thì các phím đó
-> vẫn bình thường.
+> Các phím `a h j k l s c v d x p o` bị **disable ở Normal mode trong GVim** > (trong `.gvimrc`) để một lần gõ lệch không xoá mất chữ. Điều hướng bằng phím > mũi tên/chuột hoặc các phím ở trên. Chạy `vim` trong terminal thì các phím đó > vẫn bình thường.
 
 ---
 
@@ -233,14 +227,9 @@ Bỏ các `<Plug>` nội bộ của plugin. In lại danh sách đang sống b�
 
 ## 5. Panel trái — WinList + NERDTree
 
-- **WinList** luôn hiện ở cột trái, liệt kê **mọi tab** và các file trong tab đó
-  (dấu `>` = cửa sổ đang active), có kích thước mặc định **36 cột**.
-- **NERDTree** mở ở nửa dưới cột trái; khi NERDTree mở, cả cột rộng **78 cột**
-  (chừa ≥ 20 cột cho cửa sổ code).
-- Dưới mỗi tên file có dòng **đường dẫn**. Mặc định rút gọn còn 5 thành phần cuối
-  (`…/trunk/verification/switch/tests/phase_soc`). Muốn hiện **đầy đủ** (cả tên file,
-  `~` thay cho `$HOME`): `let g:winlist_full_path = 1` (mặc định `0`). Panel có
-  wrap nên đường dẫn dài tự xuống dòng, không bị cắt.
+- **WinList** luôn hiện ở cột trái, liệt kê **mọi tab** và các file trong tab đó (dấu `>` = cửa sổ đang active), có kích thước mặc định **36 cột**.
+- **NERDTree** mở ở nửa dưới cột trái; khi NERDTree mở, cả cột rộng **78 cột** (chừa ≥ 20 cột cho cửa sổ code).
+- Dưới mỗi tên file có dòng **đường dẫn**. Mặc định rút gọn còn 5 thành phần cuối (`…/trunk/verification/switch/tests/phase_soc`). Muốn hiện **đầy đủ** (cả tên file, `~` thay cho `$HOME`): `let g:winlist_full_path = 1` (mặc định `0`). Panel có wrap nên đường dẫn dài tự xuống dòng, không bị cắt.
 
 | Phím | Việc |
 |---|---|
@@ -254,73 +243,55 @@ Bỏ các `<Plug>` nội bộ của plugin. In lại danh sách đang sống b�
 
 **Nhảy file: đúng SPLIT, và con trỏ không nằm lại panel (v7.141)**
 
-- `s:WinListWindowInTab()` chọn cửa sổ có **số hiển thị trùng dòng entry**
-  trong tab ghi trên header (không phải "cửa sổ đầu tiên chứa file đó"), rồi
-  mới fallback tab hiện tại.
-- `s:WinListRefocusTick()` — nếu bạn chỉ click vào panel mà không double-click,
-  sau `g:winlist_refocus_ms` (mặc định **1500 ms**) con trỏ tự về cửa sổ nội
-  dung. Không cần double-click lần thứ hai để "thoát" panel.
-- `s:WinListReassertTick()` bám lại buffer đích 4 nhịp (~750 ms) sau cú nhảy,
-  và panel của tab đích bị **hoãn 500 ms** (`s:EnsureWinListInTab`) để
-  `topleft split` không chen ngang đúng lúc nhảy — trước đây chính nó làm con
-  trỏ dừng ở file khác (b.c thay vì a.c).
-- `CombinedPanelOpen()` trả con trỏ về **đúng cửa sổ cũ** (`prev_win + 1`, vì
-  panel luôn chèn ở vị trí đầu), không dùng "first content window".
+- `s:WinListWindowInTab()` chọn cửa sổ có **số hiển thị trùng dòng entry** trong tab ghi trên header (không phải "cửa sổ đầu tiên chứa file đó"), rồi mới fallback tab hiện tại.
+- `s:WinListRefocusTick()` — nếu bạn chỉ click vào panel mà không double-click, sau `g:winlist_refocus_ms` (mặc định **1500 ms**) con trỏ tự về cửa sổ nội dung. Không cần double-click lần thứ hai để "thoát" panel.
+- `s:WinListReassertTick()` bám lại buffer đích 4 nhịp (~750 ms) sau cú nhảy, và panel của tab đích bị **hoãn 500 ms** (`s:EnsureWinListInTab`) để `topleft split` không chen ngang đúng lúc nhảy — trước đây chính nó làm con trỏ dừng ở file khác (b.c thay vì a.c).
+- `CombinedPanelOpen()` trả con trỏ về **đúng cửa sổ cũ** (`prev_win + 1`, vì panel luôn chèn ở vị trí đầu), không dùng "first content window".
 
-**Bề ngang panel được giữ cứng (v7.131)**: `s:WinListEnforceWidth()` so
-`winwidth()` với `s:ColumnWidth()`, lệch là `vertical resize` lại (bọc
-`noautocmd` + khoá split widths nên không giật). Nó chạy từ
-`WinEnter`/`BufWinEnter`/`TabEnter`/`VimResized` (debounce 40 ms) và thêm
-`CursorHold` làm lưới an toàn (chỉ so sánh, rất rẻ) → `:vsplit`, `:only`, kéo
-chuột chia cửa sổ, đổi tab, bật/tắt NERDTree đều đưa panel về đúng cỡ. Tắt:
-`let g:winlist_fix_width = 0`.
+**Layout cột trái (v7.153)** — khi bật NERDTree, ba cột nằm SONG SONG:
 
-Lệnh: `:WinList`, `:WinListClose`, `:WinListFix`, `:WinListRefresh`,
-`:WinListAllTabs`, `:WinListFixH`.
+```
+NERDTree | WinList | code
+```
 
-**Double-click trong panel** không còn phụ thuộc vào `<2-LeftMouse>` của Vim mà
-**tự phát hiện**: `<LeftMouse>` map sang chính nó rồi gọi `s:WinListClick()`;
-hai click trên cùng một dòng trong khoảng `g:winlist_dblclick_ms` (**mặc định
-1200 ms**, cố ý không dùng `&mousetime` 500 ms vì VNC/NFS làm 2 click tới chậm
-hơn ngưỡng của Vim) thì nhảy. Click vào **dòng path** cũng nhảy — hàm tự lùi lên
-dòng entry gần nhất (≤ 3 dòng). `s:WinListJumpEntry()` chặn nhảy hai lần trong
-0.25 s nên `<2-LeftMouse>` (nếu Vim vẫn bắn) không làm nhảy đúp.
+- `Ctrl-B` **không đóng** WinList: `:NERDTree` chèn cột trái ngoài cùng, WinList
+  giữ nguyên cột giữa, cửa sổ code bên phải. Có bảo hiểm: nếu `:NERDTree` chiếm
+  mất cửa sổ code thì buffer cũ được mở lại ở split phải.
+- Mỗi cột một bề ngang **riêng**: WinList = `g:winlist_width` (50),
+  NERDTree = `g:NERDTreeWinSize` (78) — `s:ColumnWidth()` và
+  `s:NERDTreeColumnWidth()`. `s:WinListEnforceWidth()` **chỉ** quản WinList,
+  không bao giờ resize NERDTree, nên kéo cột nào cũng không bị giành nhau.
+- Tắt NERDTree → còn `WinList | code`, WinList vẫn 50.
+- Ép lại bằng tay: `<leader>W` (`:WinListFix`).
 
-**Panel không có Select/Visual bằng chuột** (v7.123): `setlocal selectmode=` +
-`<LeftDrag>`/`<LeftRelease>`/`<C-LeftMouse>` và `x<LeftMouse>` đều map `<Nop>`
-→ kéo chuột không tạo vùng chọn, Ctrl-click không mở file oan. Chỉ
-**double-click** hoặc **`Enter`** mới mở file; click đơn chỉ dời con trỏ trong
-panel.
+**Không còn tự resize bề ngang (v7.154)** — bạn **kéo vạch chia bao nhiêu thì giữ đúng bấy nhiêu**: đã bỏ hết autocmd tự `vertical resize` (`WinEnter`/`TabEnter`/`VimResized`/`CursorHold`). Đồng bộ chỉ xảy ra khi: `<leader>W` (`:WinListFix`), hoặc lúc **bật/tắt NERDTree** (`SyncNERDTreeWidth()` đặt NERDTree = 78, `WinListFixWidth()` đặt WinList = 50).
+
+Panel **chỉ refresh khi con trỏ đang ở cửa sổ code** (v7.156): `s:RefreshPanelsSoon()`
+gọi cả `WinListRefreshSoon()` **và** `:NERDTreeRefreshRoot` — tối đa 1 lần/300 ms.
+Đứng ở panel (vừa kéo vạch chia) thì bỏ qua, nên không có lần dựng lại panel nào
+chen vào lúc bạn đang chỉnh layout.
+
+**Khi con trỏ vào cửa sổ code (v7.157)**: `s:RefreshPanelsSoon()` refresh nội dung
+**và** trả 2 panel về cỡ cấu hình — `WinListFixWidth()` (WinList = `g:winlist_width`,
+50) + `SyncNERDTreeWidth()` (NERDTree = `g:NERDTreeWinSize`, 78). Nên: kéo vạch
+chia thoải mái khi còn ở panel, bấm sang code là layout tự về chuẩn. Header dài hơn bề ngang panel được **cắt
+bớt** thay vì xuống dòng (trước đây kéo panel hẹp là header wrap thành 2 dòng).
+
+Lệnh: `:WinList`, `:WinListClose`, `:WinListFix`, `:WinListRefresh`, `:WinListAllTabs`, `:WinListFixH`.
+
+**Double-click trong panel** không còn phụ thuộc vào `<2-LeftMouse>` của Vim mà **tự phát hiện**: `<LeftMouse>` map sang chính nó rồi gọi `s:WinListClick()`; hai click trên cùng một dòng trong khoảng `g:winlist_dblclick_ms` (**mặc định 1200 ms**, cố ý không dùng `&mousetime` 500 ms vì VNC/NFS làm 2 click tới chậm hơn ngưỡng của Vim) thì nhảy. Click vào **dòng path** cũng nhảy — hàm tự lùi lên dòng entry gần nhất (≤ 3 dòng). `s:WinListJumpEntry()` chặn nhảy hai lần trong 0.25 s nên `<2-LeftMouse>` (nếu Vim vẫn bắn) không làm nhảy đúp.
+
+**Panel không có Select/Visual bằng chuột** (v7.123): `setlocal selectmode=` + `<LeftDrag>`/`<LeftRelease>`/`<C-LeftMouse>` và `x<LeftMouse>` đều map `<Nop>` → kéo chuột không tạo vùng chọn, Ctrl-click không mở file oan. Chỉ **double-click** hoặc **`Enter`** mới mở file; click đơn chỉ dời con trỏ trong panel.
 
 **Nhảy file: nhanh và đúng cửa sổ (v7.125)**
 
-- Tìm cửa sổ đích bằng cách **quét buffer theo tên file + đuôi đường dẫn**
-  (`s:WinListBestBuffer()`), rồi `bufwinnr()` trong tab hiện tại → tab in trên
-  header → các tab còn lại. Không dùng `win_gotoid()`/`getbufinfo()` nên chạy
-  được cả trên Vim 8.0 cũ (trước đây thiếu 2 hàm đó là cửa sổ đích bị bỏ qua,
-  tab nhảy mà con trỏ vẫn nằm ở panel).
-- Nhảy xong **giữ yên panel 0,2 s** (`s:WinListGoQuiet()`), rồi hẹn **một lần
-  dựng lại panel sau 300 ms** bằng timer (`s:WinListAfterJumpRefresh()`) để cập
-  nhật dấu `>` / `◀` active. Trước đây chặn 0,8 s nên panel **không cập nhật**;
-  còn dựng lại ngay lập tức thì lag trên NFS. Đo thực tế: **0,6 ms** cho cú nhảy,
-  panel vẫn đúng dấu active sau 500 ms.
-- Dòng entry **đang active** được đệm space cho kín nền xanh (`> 1: b.c␣␣␣…`);
-  `s:WinListEntryName()` cắt khoảng trắng đuôi + ` [+]` trước khi so tên file —
-  không cắt thì `fnamemodify(':t')` ra `'b.c      '` và **không khớp buffer nào**,
-  nên click vào chính dòng active sẽ không nhảy.
+- Tìm cửa sổ đích bằng cách **quét buffer theo tên file + đuôi đường dẫn** (`s:WinListBestBuffer()`), rồi `bufwinnr()` trong tab hiện tại → tab in trên header → các tab còn lại. Không dùng `win_gotoid()`/`getbufinfo()` nên chạy được cả trên Vim 8.0 cũ (trước đây thiếu 2 hàm đó là cửa sổ đích bị bỏ qua, tab nhảy mà con trỏ vẫn nằm ở panel).
+- Nhảy xong **giữ yên panel 0,2 s** (`s:WinListGoQuiet()`), rồi hẹn **một lần dựng lại panel sau 300 ms** bằng timer (`s:WinListAfterJumpRefresh()`) để cập nhật dấu `>` / `◀` active. Trước đây chặn 0,8 s nên panel **không cập nhật**; còn dựng lại ngay lập tức thì lag trên NFS. Đo thực tế: **0,6 ms** cho cú nhảy, panel vẫn đúng dấu active sau 500 ms.
+- Dòng entry **đang active** được đệm space cho kín nền xanh (`> 1: b.c␣␣␣…`); `s:WinListEntryName()` cắt khoảng trắng đuôi + ` [+]` trước khi so tên file — không cắt thì `fnamemodify(':t')` ra `'b.c      '` và **không khớp buffer nào**, nên click vào chính dòng active sẽ không nhảy.
 
-Không nhảy được thì đứng trong panel chạy `:WinListDiag` — in ra `filetype`,
-mapping `<LeftMouse>`/`<2-LeftMouse>` có tồn tại không, dòng đang đứng, **tên
-file + thư mục parse được**, **buffer khớp được (`best buffer`)**, `bufwinnr`,
-`b:winlist_hdr_tids`, và số click đã đếm.
+Không nhảy được thì đứng trong panel chạy `:WinListDiag` — in ra `filetype`, mapping `<LeftMouse>`/`<2-LeftMouse>` có tồn tại không, dòng đang đứng, **tên file + thư mục parse được**, **buffer khớp được (`best buffer`)**, `bufwinnr`, `b:winlist_hdr_tids`, và số click đã đếm.
 
-**Bug đã sửa (v7.121)** — `Enter`/double-click trong panel không nhảy dù mapping
-vẫn bắn: `WinListJump()` cần `b:winlist_hdr_tids` để biết dòng header thuộc tab
-nào, nhưng biến đó **chỉ** được set trong `s:WinListRefresh()`; panel thật lại
-được dựng bằng `WinListRefreshAllTabs()` (đường chạy ở gần như mọi event) → map
-rỗng → `real_tab = -1` → hàm thoát ngay. Vá: set `b:winlist_hdr_tids` ở **cả
-hai** đường render, và fallback lấy số tab in trên header (`=== Tab N`) khi map
-rỗng.
+**Bug đã sửa (v7.121)** — `Enter`/double-click trong panel không nhảy dù mapping vẫn bắn: `WinListJump()` cần `b:winlist_hdr_tids` để biết dòng header thuộc tab nào, nhưng biến đó **chỉ** được set trong `s:WinListRefresh()`; panel thật lại được dựng bằng `WinListRefreshAllTabs()` (đường chạy ở gần như mọi event) → map rỗng → `real_tab = -1` → hàm thoát ngay. Vá: set `b:winlist_hdr_tids` ở **cả hai** đường render, và fallback lấy số tab in trên header (`=== Tab N`) khi map rỗng.
 
 ---
 
@@ -349,25 +320,17 @@ rỗng.
 | `zA` | — (dùng `za`) | toggle fold hiện tại + **toàn bộ node con** |
 | Dòng fold hiện | `▸ <tiêu đề>  ⋯ N dòng` | `▸ <dòng đầu>  ⋯ N dòng` |
 
-`zc` `zC` `zO` `zM` `zR` vẫn là lệnh gốc của Vim. `:MdRefold` áp lại cấu hình fold
-cho buffer markdown đang mở.
+`zc` `zC` `zO` `zM` `zR` vẫn là lệnh gốc của Vim. `:MdRefold` áp lại cấu hình fold cho buffer markdown đang mở.
 
 ---
 
 ## 8. Markdown (`.md`)
 
-- Chỉ dùng **syntax tô màu** + fold + nowrap. Toàn bộ formatter của plugin
-  **đã tắt** (`g:md_ftplugin_enable = 0`); muốn bật lại thì đặt biến đó = 1.
-- Màu: `` `code` `` xanh lá, `` `path/có/slash` `` xanh biển, dấu fence (3 backtick) **cam**,
-  dòng `| --- |` (và dòng `---  ---  ----` của bảng viết tay) xanh biển.
-- Trong fence có ghi ngôn ngữ (```` ```systemverilog ````, ```` ```verilog ````,
-  ```` ```c ````…) thì nội dung được tô theo ngôn ngữ đó
-  (`g:md_fenced_languages`).
-- **Theo link nội bộ**: đặt con trỏ lên `[chữ](#anchor)` rồi `<C-]>` hoặc
-  **double-click** → nhảy tới tiêu đề khớp slug; nhảy xong tự về Normal mode.
-- Các lệnh format **chỉ có khi bật ftplugin** (`let g:md_ftplugin_enable = 1`):
-  `:MdFormat` (format cả file: căn bảng, sửa tiêu đề, đệm space trong fence…),
-  `:MdFormatTable`, `:MdAutoFormat`. Mặc định chúng **không tồn tại**.
+- Chỉ dùng **syntax tô màu** + fold + nowrap. Toàn bộ formatter của plugin **đã tắt** (`g:md_ftplugin_enable = 0`); muốn bật lại thì đặt biến đó = 1.
+- Màu: `` `code` `` xanh lá, `` `path/có/slash` `` xanh biển, dấu fence (3 backtick) **cam**, dòng `| --- |` (và dòng `---  ---  ----` của bảng viết tay) xanh biển.
+- Trong fence có ghi ngôn ngữ (```` ```systemverilog ````, ```` ```verilog ````, ```` ```c ````…) thì nội dung được tô theo ngôn ngữ đó (`g:md_fenced_languages`).
+- **Theo link nội bộ**: đặt con trỏ lên `[chữ](#anchor)` rồi `<C-]>` hoặc **double-click** → nhảy tới tiêu đề khớp slug; nhảy xong tự về Normal mode.
+- Các lệnh format **chỉ có khi bật ftplugin** (`let g:md_ftplugin_enable = 1`): `:MdFormat` (format cả file: căn bảng, sửa tiêu đề, đệm space trong fence…), `:MdFormatTable`, `:MdAutoFormat`. Mặc định chúng **không tồn tại**.
 - `.md` mở ra là **nowrap** (mọi file khác cũng nowrap; `<M-z>` để bật lại).
 
 ---
@@ -375,7 +338,7 @@ cho buffer markdown đang mở.
 ## 9. Statusline
 
 ```
-~/.vimrc                                    [CL12:TL431][4sp][md][V7.144]
+~/.vimrc                                    [CL12:TL431][4sp][md][V7.157]
 ```
 
 | Khối | Nghĩa |
@@ -385,17 +348,9 @@ cho buffer markdown đang mở.
 | `[<filetype>]` | filetype/syntax (`[none]` nếu buffer rỗng) |
 | `[Vx]` | version của `.vimrc`, đọc từ header lúc khởi động |
 
-Cửa sổ **đang focus** (`StatusLine`): nền `#001933` — đúng nền statusline của
-panel WinList (`WinListSLLabel`), chữ `#00ffff` — đúng màu `CursorLineNr` (số
-hàng của dòng con trỏ đang đứng). Cửa sổ **không focus**
-(`StatusLineNC`): chữ xám `#6c6c6c` trên nền `#1c1c1c` — mờ hẳn, nhìn là biết
-cửa sổ nào đang làm việc.
+Cửa sổ **đang focus** (`StatusLine`): nền `#001933` — đúng nền statusline của panel WinList (`WinListSLLabel`), chữ `#00ffff` — đúng màu `CursorLineNr` (số hàng của dòng con trỏ đang đứng). Cửa sổ **không focus** (`StatusLineNC`): chữ xám `#6c6c6c` trên nền `#1c1c1c` — mờ hẳn, nhìn là biết cửa sổ nào đang làm việc.
 
-Nền đổi theo mode: `#001933` (Normal), cam `#661900` (Insert), xanh lá
-`#006619` (Replace) — **chữ giữ nguyên `#00ffff` cho cả 3 mode**
-(`s:haoz_sl_insbg` / `s:haoz_sl_repbg` chỉ đổi nền). Màu được đặt trong
-`s:StatusLineColors()` và gắn với autocmd `ColorScheme`, nên `colors/haoz.vim`
-(đặt `StatusLine`/`StatusLineNC` màu xanh) không ghi đè được.
+Nền đổi theo mode: `#001933` (Normal), cam `#661900` (Insert), xanh lá `#006619` (Replace) — **chữ giữ nguyên `#00ffff` cho cả 3 mode** (`s:haoz_sl_insbg` / `s:haoz_sl_repbg` chỉ đổi nền). Màu được đặt trong `s:StatusLineColors()` và gắn với autocmd `ColorScheme`, nên `colors/haoz.vim` (đặt `StatusLine`/`StatusLineNC` màu xanh) không ghi đè được.
 
 ---
 
@@ -409,56 +364,32 @@ Nền đổi theo mode: `#001933` (Normal), cam `#661900` (Insert), xanh lá
 | **Auto-format markdown** | **tắt** | bật: `let g:md_autoformat = 1` |
 | `autoread` của Vim | **tắt** | (để tránh reload liên tục trên NFS) |
 
-**Đo bề rộng thụt (v7.144)** — `s:HaozAutoIndent()` (đặt `shiftwidth` thật) và
-`s:DetectIndent()` (số hiện trên statusline `[Nsp]`) dùng **cùng một quy tắc**:
+**Đo bề rộng thụt (v7.144)** — `s:HaozAutoIndent()` (đặt `shiftwidth` thật) và `s:DetectIndent()` (số hiện trên statusline `[Nsp]`) dùng **cùng một quy tắc**:
 
 1. Với mỗi cặp dòng liên tiếp có thụt **tăng**, ghi nhận delta (2–8).
 2. Bề rộng = delta **xuất hiện nhiều nhất**; hoà thì lấy số nhỏ.
-3. Dòng trống **không** cắt mạch so sánh — note `.md` của bạn có dòng trống sau
-   mỗi dòng nội dung, trước đây chính chỗ này làm mất hết delta nên rơi về 2.
+3. Dòng trống **không** cắt mạch so sánh — note `.md` của bạn có dòng trống sau mỗi dòng nội dung, trước đây chính chỗ này làm mất hết delta nên rơi về 2.
 
-Trước đây statusline lấy **GCD** của mọi độ thụt: file thụt 4 mà có một dòng 6
-(hoặc 2) thì GCD = 2 → báo `[2sp]` trong khi indent thật là 4.
+Trước đây statusline lấy **GCD** của mọi độ thụt: file thụt 4 mà có một dòng 6 (hoặc 2) thì GCD = 2 → báo `[2sp]` trong khi indent thật là 4.
 
-**File `.md` và autoread (v7.125)**: mặc định của md (`nowrap`, `shiftwidth=4`)
-chỉ được đặt **lần đầu** buffer được nạp (`s:MdBufferDefaults()` + cờ
-`b:haoz_md_defaults`). Trước đây autocmd chạy ở **mọi** `BufReadPost`/`WinEnter`
-nên sau mỗi lần file bị ghi lại từ ngoài (Claude sửa file chẳng hạn), `wrap` bạn
-tự bật bị đè về 0. Giờ bật wrap là giữ nguyên qua reload.
+**File `.md` và autoread (v7.125)**: mặc định của md (`nowrap`, `shiftwidth=4`) chỉ được đặt **lần đầu** buffer được nạp (`s:MdBufferDefaults()` + cờ `b:haoz_md_defaults`). Trước đây autocmd chạy ở **mọi** `BufReadPost`/`WinEnter` nên sau mỗi lần file bị ghi lại từ ngoài (Claude sửa file chẳng hạn), `wrap` bạn tự bật bị đè về 0. Giờ bật wrap là giữ nguyên qua reload.
 
-\* `g:autosave_enable = 0` tắt hẳn auto-save; `g:autosave_delay` là số ms chờ
-sau thay đổi cuối (mặc định `1000`; đặt `0` cũng tắt). Tắt rồi thì chỉ ghi khi
-bạn tự `:w`.
+\* `g:autosave_enable = 0` tắt hẳn auto-save; `g:autosave_delay` là số ms chờ sau thay đổi cuối (mặc định `1000`; đặt `0` cũng tắt). Tắt rồi thì chỉ ghi khi bạn tự `:w`.
 
-**Chế độ diff (`:diffsplit`, `gdiff`, `vim -d`)**: bạn sửa bên trái rồi nhảy
-sang bên phải/cửa sổ khác — file vẫn được ghi ngay, **không cần focus lại tab
-đã sửa**. Lý do: mọi event rời (`BufLeave`, `WinLeave`, `TabLeave`,
-`BufWinLeave`) đều truyền buffer vừa rời vào `s:AutoSaveNow(<abuf>)`, và timer
-có fallback `s:AutoSaveWrite()`: nếu buffer đó không còn là buffer hiện tại thì
-nó tự `noautocmd` nhảy sang cửa sổ/tab đang hiển thị buffer (kể cả tab khác),
-ghi, rồi trả lại đúng tab/cửa sổ cũ.
+**Chế độ diff (`:diffsplit`, `gdiff`, `vim -d`)**: bạn sửa bên trái rồi nhảy sang bên phải/cửa sổ khác — file vẫn được ghi ngay, **không cần focus lại tab đã sửa**. Lý do: mọi event rời (`BufLeave`, `WinLeave`, `TabLeave`, `BufWinLeave`) đều truyền buffer vừa rời vào `s:AutoSaveNow(<abuf>)`, và timer có fallback `s:AutoSaveWrite()`: nếu buffer đó không còn là buffer hiện tại thì nó tự `noautocmd` nhảy sang cửa sổ/tab đang hiển thị buffer (kể cả tab khác), ghi, rồi trả lại đúng tab/cửa sổ cũ.
 
-**Tương thích Vim**: danh sách event đó được đăng ký bằng vòng lặp +
-`exists('##Event')`, nên Vim cũ thiếu `InsertLeavePre` (chỉ có từ Vim 8.2)
-**không** báo `E216` và **không** bị cắt phần còn lại của `.vimrc`. Trên Vim 9.1
-mọi event đều có → ghi sớm nhất có thể.
+**Tương thích Vim**: danh sách event đó được đăng ký bằng vòng lặp + `exists('##Event')`, nên Vim cũ thiếu `InsertLeavePre` (chỉ có từ Vim 8.2) **không** báo `E216` và **không** bị cắt phần còn lại của `.vimrc`. Trên Vim 9.1 mọi event đều có → ghi sớm nhất có thể.
 
 ---
 
 ## 11. Font & tiếng Việt (GVim)
 
-Thứ tự font (tự lùi nếu thiếu): **JetBrains Mono NL → JetBrains Mono → Noto Sans Mono → DejaVu Sans Mono**,
-cỡ **5pt**. Sửa trong `.vimrc` (dòng `guifont`) hoặc `.gvimrc`.
+Thứ tự font (tự lùi nếu thiếu): **JetBrains Mono NL → JetBrains Mono → Noto Sans Mono → DejaVu Sans Mono**, cỡ **5pt**. Sửa trong `.vimrc` (dòng `guifont`) hoặc `.gvimrc`.
 
-**Thanh cuộn ngang (v7.125)**: `set guioptions+=b` trong khối
-`has('gui_running')` → GVim có thêm scrollbar ngang ở đáy cửa sổ (thanh dọc vẫn
-giữ nguyên). Thanh ngang chỉ chạy khi buffer ở `nowrap` **và** dòng dài hơn bề
-ngang cửa sổ; file đang `wrap` thì thanh này không có gì để cuộn.
+**Thanh cuộn ngang (v7.125)**: `set guioptions+=b` trong khối `has('gui_running')` → GVim có thêm scrollbar ngang ở đáy cửa sổ (thanh dọc vẫn giữ nguyên). Thanh ngang chỉ chạy khi buffer ở `nowrap` **và** dòng dài hơn bề ngang cửa sổ; file đang `wrap` thì thanh này không có gì để cuộn.
 
 ### Cài font đóng gói sẵn
-Repo có `.vim/fonts.b64` (554 KB) — **một file text** chứa 4 nét **JetBrains Mono NL**
-(bản **KHÔNG ligature**: `->`, `!=`, `>=` hiện đúng từng ký tự), dùng khi chỉ
-copy-paste được qua clipboard.
+Repo có `.vim/fonts.b64` (554 KB) — **một file text** chứa 4 nét **JetBrains Mono NL** (bản **KHÔNG ligature**: `->`, `!=`, `>=` hiện đúng từng ký tự), dùng khi chỉ copy-paste được qua clipboard.
 
 **Cách 1 (khuyên — chỉ mở GVim 1 lần):** chạy trong terminal, **trước khi** mở GVim:
 ```bash
@@ -467,12 +398,9 @@ mkdir -p ~/.local/share/fonts && base64 -d ~/.vim/fonts.b64 | \
 fc-list | grep -i jetbrains       # thấy 4 dòng là xong
 ```
 
-**Cách 2 (lưới an toàn):** cứ để `.gvimrc` tự giải nén khi mở GVim lần đầu; nếu lần đó
-chưa nhận font thì **mở lại GVim đúng 1 lần** nữa (fontconfig chỉ đọc danh sách font
-lúc tiến trình khởi động; sau đó không bao giờ lặp lại).
+**Cách 2 (lưới an toàn):** cứ để `.gvimrc` tự giải nén khi mở GVim lần đầu; nếu lần đó chưa nhận font thì **mở lại GVim đúng 1 lần** nữa (fontconfig chỉ đọc danh sách font lúc tiến trình khởi động; sau đó không bao giờ lặp lại).
 
-**Cách 3:** cài bằng gói: `sudo apt install fonts-jetbrains-mono`
-(hoặc `sudo dnf install jetbrains-mono-fonts`).
+**Cách 3:** cài bằng gói: `sudo apt install fonts-jetbrains-mono` (hoặc `sudo dnf install jetbrains-mono-fonts`).
 
 Kiểm tra bằng mắt:
 ```vim
@@ -498,7 +426,7 @@ Kiểm tra bằng mắt:
 ## 13. Tùy chọn hay dùng
 
 ```vim
-let g:winlist_width      = 36     " bề ngang panel WinList
+let g:winlist_width      = 50     " bề ngang panel WinList
 let g:NERDTreeWinSize    = 78     " bề ngang cột trái khi NERDTree mở
 let g:haoz_win_w         = 1600   " kích thước khi bấm F11 (thu nhỏ)
 let g:haoz_win_h         = 900
@@ -530,10 +458,8 @@ let g:md_fenced_languages = [...] " ngôn ngữ được tô trong fence
 
 ## 15. Ghi chú khi sửa cấu hình
 
-- `.vimrc` **không dùng comment**; giải thích được đưa vào **manual F1**
-  (hàm cuối file, các dòng `call add(l:L, …)`).
-- Mỗi lần sửa phải **bump `Version`** trong header box (statusline đọc từ đó) và
-  cập nhật mục tương ứng trong F1.
+- `.vimrc` **không dùng comment**; giải thích được đưa vào **manual F1** (hàm cuối file, các dòng `call add(l:L, …)`).
+- Mỗi lần sửa phải **bump `Version`** trong header box (statusline đọc từ đó) và cập nhật mục tương ứng trong F1.
 - Khung header phải rộng đúng **78 ký tự**.
 - File trong `.vim/` dùng **LF**; `.vimrc`/`.gvimrc` có thể CRLF.
 
@@ -541,9 +467,7 @@ let g:md_fenced_languages = [...] " ngôn ngữ được tô trong fence
 
 ## 16. Cách viết file `.md` — toàn bộ quy tắc (file demo)
 
-Đây là **toàn bộ** quy ước viết note. Mọi file `.md` đều theo đúng khuôn này: mỗi
-cấp thụt thêm **4 space**, bảng viết trong **text fence**, code thật viết trong fence
-có ghi tên ngôn ngữ.
+Đây là **toàn bộ** quy ước viết note. Mọi file `.md` đều theo đúng khuôn này: mỗi cấp thụt thêm **4 space**, bảng viết trong **text fence**, code thật viết trong fence có ghi tên ngôn ngữ.
 
 ### 16.1 Tên file và frontmatter
 
@@ -566,8 +490,7 @@ có ghi tên ngôn ngữ.
 | RLE1396-IPSEC-bug1 description.md | RLE1396-IPSEC-bug1_description.md |
 | RLE1396-IPSEC-giải thích testcase.md | RLE1396-IPSEC-testcase_explain.md |
 
-**Frontmatter là tuỳ chọn.** Dùng khi cần khai báo `tags`, `aliases`, ngày tạo.
-Note cũ không có frontmatter thì **để nguyên, không thêm**.
+**Frontmatter là tuỳ chọn.** Dùng khi cần khai báo `tags`, `aliases`, ngày tạo. Note cũ không có frontmatter thì **để nguyên, không thêm**.
 
 ````markdown
 ---
@@ -578,8 +501,7 @@ created: 2026-11-20
 
 ### 16.2 Contents và anchor
 
-Contents là **danh sách link anchor**, đặt **ngay sau frontmatter** và **trước dòng
-kẻ ngang**. Mục lớn bỏ số thứ tự ở chữ hiển thị, mục con giữ số.
+Contents là **danh sách link anchor**, đặt **ngay sau frontmatter** và **trước dòng kẻ ngang**. Mục lớn bỏ số thứ tự ở chữ hiển thị, mục con giữ số.
 
 | STT | Heading | Anchor |
 |---|---|---|
@@ -587,9 +509,7 @@ kẻ ngang**. Mục lớn bỏ số thứ tự ở chữ hiển thị, mục con
 | 2. | `### 1.1 Tóm tắt nhanh` | `#11-tóm-tắt-nhanh` |
 | 3. | `#### 1.1.1 Chi tiết` | `#111-chi-tiết` |
 
-**Quy tắc sinh anchor**: bỏ dấu chấm cuối số thứ tự, bỏ dấu câu, chuyển chữ thường,
-đổi dấu cách thành `-`, **giữ nguyên chữ có dấu tiếng Việt**. Dùng Markdown link
-`[text](#slug)` — **không** dùng wikilink kiểu hai ngoặc vuông.
+**Quy tắc sinh anchor**: bỏ dấu chấm cuối số thứ tự, bỏ dấu câu, chuyển chữ thường, đổi dấu cách thành `-`, **giữ nguyên chữ có dấu tiếng Việt**. Dùng Markdown link `[text](#slug)` — **không** dùng wikilink kiểu hai ngoặc vuông.
 
 ````markdown
 # Contents
@@ -603,8 +523,7 @@ Mục con thụt **4 space**; nhảy bằng `<C-]>` hoặc double-click lên lin
 
 ### 16.3 Thụt đầu dòng
 
-**Công thức**: `heading = (số dấu # − 1) × 4`, `nội dung = heading + 4`,
-`fence = heading + 8`.
+**Công thức**: `heading = (số dấu # − 1) × 4`, `nội dung = heading + 4`, `fence = heading + 8`.
 
 | STT | Cấp | Dấu | Thụt heading | Thụt nội dung |
 |---|---|---|---|---|
@@ -613,8 +532,7 @@ Mục con thụt **4 space**; nhảy bằng `<C-]>` hoặc double-click lên lin
 | 3. | 3 | `###` | 8 space | 12 space |
 | 4. | 4 | `####` | 12 space | 16 space |
 
-**Ví dụ lồng bốn cấp** (nội dung cấp 3 thụt 12; heading cấp 4 thụt 16; fence dưới
-heading cấp 4 thụt 20):
+**Ví dụ lồng bốn cấp** (nội dung cấp 3 thụt 12; heading cấp 4 thụt 16; fence dưới heading cấp 4 thụt 20):
 
 ````text
     ### 3.2.1 …            <- heading cấp 4, thụt 16
@@ -624,9 +542,7 @@ heading cấp 4 thụt 20):
 
 ### 16.4 Code block
 
-Fence và nội dung code thụt **thêm một cấp** so với nội dung thường:
-**fence = indent heading + 8**. Nội dung bên trong giữ nguyên **thụt gốc tương đối**
-(copy code từ editor vào là xong, không phải sửa lề).
+Fence và nội dung code thụt **thêm một cấp** so với nội dung thường: **fence = indent heading + 8**. Nội dung bên trong giữ nguyên **thụt gốc tương đối** (copy code từ editor vào là xong, không phải sửa lề).
 
 ````text
     ### 4.1 Fence và nội dung        <- heading thụt 8
@@ -650,9 +566,7 @@ Fence và nội dung code thụt **thêm một cấp** so với nội dung thư�
 
 ### 16.5 Bảng
 
-**a) Bảng trong code block** (kiểu dùng thường xuyên): mỗi hàng nội dung nằm trên
-**đúng một dòng** (không wrap), cột đầu là **STT** (`1.`, `2.`, `3.`), cột tự nới
-theo nội dung dài nhất, dòng phân cách chỉ gồm `-`:
+**a) Bảng trong code block** (kiểu dùng thường xuyên): mỗi hàng nội dung nằm trên **đúng một dòng** (không wrap), cột đầu là **STT** (`1.`, `2.`, `3.`), cột tự nới theo nội dung dài nhất, dòng phân cách chỉ gồm `-`:
 
 ````text
 STT  Nội dung              Hệ quả
@@ -662,8 +576,7 @@ STT  Nội dung              Hệ quả
 3.   Cột tự nới            không bao giờ wrap trong ô
 ````
 
-**b) Bảng Markdown (`| … |`)** — quy tắc khác: mọi hàng **cùng độ dài**, dấu `|`
-**thẳng cột**, toàn bộ bảng **đi liền mạch** (không chèn dòng trống giữa các hàng).
+**b) Bảng Markdown (`| … |`)** — quy tắc khác: mọi hàng **cùng độ dài**, dấu `|` **thẳng cột**, toàn bộ bảng **đi liền mạch** (không chèn dòng trống giữa các hàng).
 
 ````text
 | STT | Tiêu chí | Kết quả |
@@ -672,9 +585,7 @@ STT  Nội dung              Hệ quả
 | 2.  | Dấu sổ thẳng cột | OK |
 ````
 
-**c) Đo độ rộng tiếng Việt và chữ Hán** — tiếng Việt ở dạng **NFC** nên `len()` cho
-kết quả đúng, nhưng **chữ Hán rộng 2 cột** trong gvim nên dùng `len()` để pad sẽ làm
-lệch cột. Phải đo **độ rộng hiển thị**:
+**c) Đo độ rộng tiếng Việt và chữ Hán** — tiếng Việt ở dạng **NFC** nên `len()` cho kết quả đúng, nhưng **chữ Hán rộng 2 cột** trong gvim nên dùng `len()` để pad sẽ làm lệch cột. Phải đo **độ rộng hiển thị**:
 
 ````python
 import unicodedata
@@ -685,8 +596,7 @@ def w(s):
 
 ### 16.6 Dòng trống
 
-**Quy tắc**: sau mỗi dòng nội dung thêm **đúng một** dòng trống — không phân biệt
-khối, không phân biệt heading hay bảng. **Dòng cuối file không có dòng trống.**
+**Quy tắc**: sau mỗi dòng nội dung thêm **đúng một** dòng trống — không phân biệt khối, không phân biệt heading hay bảng. **Dòng cuối file không có dòng trống.**
 
 | STT | Vị trí | Dòng trống sau? |
 |---|---|---|
