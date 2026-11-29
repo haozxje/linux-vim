@@ -270,7 +270,7 @@ buffer rỗng; `:tab split` lại tạo tab mới (mất tab của bạn); `Ente
 |---|---|
 | `Ctrl-\` | chia dọc, focus cửa sổ mới |
 | `Ctrl-W` | đóng cửa sổ → đẩy vào stack (nhớ file + tab + vị trí + bề rộng) |
-| `Ctrl-Shift-T` | mỗi lần bấm khôi phục **đúng một** thứ: ưu tiên tab vừa đóng, sau đó tới cửa sổ vừa đóng |
+| `Ctrl-Shift-T` | mỗi lần bấm khôi phục **đúng một** thứ, theo đúng thứ tự đã đóng (LIFO thật): cái nào đóng sau cùng thì trả lại trước, không phân biệt tab hay cửa sổ; tab về lại đúng vị trí cũ giữa các tab, cửa sổ về đúng chỗ và đúng bề rộng |
 | `Enter Enter` | phóng to tạm thời cửa sổ hiện tại |
 | `Ctrl-Enter` | phóng to ngay lập tức |
 | `1..9,0` / `Ctrl-Up/Down` | chuyển tab |
@@ -404,7 +404,7 @@ Không nhảy được thì đứng trong panel chạy `:WinListDiag` — in ra 
 ## 9. Statusline
 
 ```
-~/.vimrc                                    [CL12:TL431][4sp][md][V7.211]
+~/.vimrc                                    [CL12:TL431][4sp][md][V7.213]
 ```
 
 | Khối | Nghĩa |
