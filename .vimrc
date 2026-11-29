@@ -1,6 +1,6 @@
 " ╔══════════════════════════════════════════════════════════════════════════╗
 " ║  Author   : haozxje                                                      ║
-" ║  Version  : 7.194                                                        ║
+" ║  Version  : 7.196                                                        ║
 " ║  Modified : 2026-11-19                                                   ║
 " ║  Desc     : Personal GVIM configuration — themes, keymaps, WinList       ║
 " ║             (always-on) + on-demand NERDTree, statusline with            ║
@@ -5362,24 +5362,6 @@ tnoremap <silent> <C-w>     <C-\><C-n><C-w>
 
 " Đang ở Terminal-Job thì chuột bị đưa cho shell -> bấm vào panel/tab không
 " được. Thoát về Normal rồi để Vim xử lý cú click như bình thường.
-" Click khi đang trong terminal: click vẫn ở cửa sổ terminal -> QUAY LẠI
-" Terminal-Job (không phát lại click -> không đổi buffer, không bôi đen);
-" click sang cửa sổ khác -> để Vim xử lý như Normal mode.
-function! s:TermClick() abort
-    let l:same = 1
-    if exists('*getmousepos')
-        let l:same = get(getmousepos(), 'winid', 0) == win_getid()
-    endif
-    if l:same
-        call feedkeys('i', 'n')
-    else
-        call feedkeys("\<LeftMouse>", 'n')
-    endif
-endfunction
-
-tnoremap <silent> <LeftMouse>   <C-\><C-n>:call <SID>TermClick()<CR>
-tnoremap <silent> <LeftRelease> <Nop>
-tnoremap <silent> <LeftDrag>    <Nop>
 
 " Bấm chuột VÀO cửa sổ terminal (từ code/panel) thì Vim vào Terminal-Normal;
 " tự bật lại Terminal-Job sau 20ms để gõ được ngay, không phải bấm `i`.
