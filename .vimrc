@@ -1,6 +1,6 @@
 " ╔══════════════════════════════════════════════════════════════════════════╗
 " ║  Author   : haozxje                                                      ║
-" ║  Version  : 7.144                                                        ║
+" ║  Version  : 7.157                                                        ║
 " ║  Modified : 2026-11-19                                                   ║
 " ║  Desc     : Personal GVIM configuration — themes, keymaps, WinList       ║
 " ║             (always-on) + on-demand NERDTree, statusline with            ║
@@ -1622,9 +1622,9 @@ endif
 autocmd FileType * setlocal formatoptions-=c formatoptions-=r formatoptions-=o
 
 let g:winlist_min_width    = 15
-let g:winlist_max_width    = 50
+let g:winlist_max_width    = 60
 let g:winlist_padding      = 2
-let g:winlist_width        = 36
+let g:winlist_width        = 50
 let g:winlist_full_path    = get(g:, 'winlist_full_path', 0)
 
 let NERDTreeShowHidden     = 1
@@ -1704,12 +1704,14 @@ function! s:PanelWidth() abort
     return l:w
 endfunction
 
+" NERDTree và WinList là HAI CỘT RIÊNG (NERDTree | WinList | code) nên mỗi
+" cột có bề ngang riêng: WinList = g:winlist_width, NERDTree = NERDTreeWinSize.
 function! s:ColumnWidth() abort
-    if NERDTreeIsOpen()
-        return min([max([20, get(g:, 'NERDTreeWinSize', 78)]),
-                    \ max([20, &columns - 20])])
-    endif
     return s:PanelWidth()
+endfunction
+
+function! s:NERDTreeColumnWidth() abort
+    return max([15, min([get(g:, 'NERDTreeWinSize', 78), max([15, &columns - 20])])])
 endfunction
 
 function! s:CurrentContentBuf() abort
@@ -1882,7 +1884,7 @@ endfunction
 function! SyncNERDTreeWidth() abort
     for l:i in range(1, winnr('$'))
         if WinListIsNERDTree(winbufnr(l:i))
-            let l:want = s:ColumnWidth()
+            let l:want = s:NERDTreeColumnWidth()
             if winwidth(l:i) == l:want
                 return
             endif
@@ -1911,25 +1913,47 @@ function! WinListFixWidth() abort
     silent! call SyncNERDTreeWidth()
 endfunction
 
-" GIỮ CỨNG bề ngang panel: mọi thao tác (mở/thu split, đổi tab, resize cửa
-" sổ GVim, bật/tắt NERDTree) đều kéo WinList về đúng `s:ColumnWidth()`.
+" GIỮ CỨNG bề ngang cột trái: mọi thao tác (mở/thu split, đổi tab, resize cửa
+" sổ GVim, bật/tắt NERDTree) đều kéo WinList + NERDTree về cùng một bề ngang.
 let s:wl_width_timer = -1
+let s:wl_col_width   = -1
+let s:wl_col_nt      = -1
 
 function! s:WinListEnforceWidth() abort
     if !get(g:, 'winlist_fix_width', 1) | return | endif
+    if g:panel_opening || g:winlist_opening || g:netrw_expanding
+        return
+    endif
     if !WinListIsOpenAnywhere()           | return | endif
     let l:wnr = bufwinnr(WinListBufName())
     if l:wnr == -1                        | return | endif
 
-    let l:want = s:ColumnWidth()
-    if winwidth(l:wnr) == l:want          | return | endif
+    " NERDTree (nếu mở) nằm CHUNG cột trái với WinList -> hai cửa sổ phải cùng
+    " bề ngang. Ép theo một hằng số 36/78 sẽ đè lên bề ngang bạn vừa kéo.
+    let l:nt = -1
+    for l:i in range(1, winnr('$'))
+        if WinListIsNERDTree(winbufnr(l:i))
+            let l:nt = l:i
+            break
+        endif
+    endfor
 
-    let l:cur = winnr()
-    silent! call WinListLockSplitWidths()
-    execute 'noautocmd ' . l:wnr . 'wincmd w'
-    silent! execute 'vertical resize ' . l:want
-    execute 'noautocmd ' . l:cur . 'wincmd w'
-    silent! call WinListUnlockSplitWidths()
+    let l:wl_w = winwidth(l:wnr)
+    let l:nt_w = l:nt != -1 ? winwidth(l:nt) : -1
+
+    " NERDTree và WinList là HAI CỘT RIÊNG: enforcement CHỈ lo bề ngang của
+    " WinList (g:winlist_width), tuyệt đối không đụng vào NERDTree.
+    let l:want = max([15, min([s:ColumnWidth(), max([15, &columns/2])])])
+    let s:wl_col_width = l:want
+
+    if l:wl_w != l:want
+        let l:cur = winnr()
+        silent! call WinListLockSplitWidths()
+        execute 'noautocmd ' . l:wnr . 'wincmd w'
+        silent! execute 'vertical resize ' . l:want
+        execute 'noautocmd ' . l:cur . 'wincmd w'
+        silent! call WinListUnlockSplitWidths()
+    endif
 endfunction
 
 function! s:WinListWidthSoon() abort
@@ -2001,11 +2025,9 @@ endfunction
 
 augroup WinListFixedWidth
     autocmd!
-    autocmd VimResized,WinEnter,BufWinEnter,TabEnter * silent! call s:WinListWidthSoon()
-    " Lưới an toàn: cứ rảnh tay là kiểm lại bề ngang (chỉ so sánh, rất rẻ) ->
-    " mọi thao tác (:vsplit, :only, kéo chuột, đổi tab, NERDTree) đều kéo
-    " WinList về đúng cỡ của nó.
-    autocmd CursorHold,CursorHoldI * silent! call s:WinListEnforceWidth()
+    " KHÔNG tự resize bề ngang nữa: bạn kéo vạch chia bao nhiêu thì giữ đúng
+    " bấy nhiêu. Chỉ đồng bộ khi bạn yêu cầu: `<leader>W` (:WinListFix) hoặc
+    " lúc bật/tắt NERDTree.
     " KHÔNG để con trỏ "ở lại" panel: vào panel bằng chuột mà không làm gì
     " thì sau `g:winlist_refocus_ms` (mặc định 1500ms) con trỏ tự về cửa sổ
     " nội dung của tab hiện tại. Trong lúc chờ, double-click (1200ms) và
@@ -2106,6 +2128,12 @@ function! WinListBuildAllTabLines() abort
             let l:hdr .= repeat('=', l:pad)
         else
             let l:hdr .= '==='
+        endif
+        " Panel hẹp hơn header: CẮT BỚT thay vì để nó wrap thành 2 dòng
+        " (trước đây kéo panel hẹp lại là header `=== Tab 1 [1 split] ◀ ===`
+        " bị xuống dòng, trông như panel bị lỗi).
+        if strwidth(l:hdr) > l:textw
+            let l:hdr = strcharpart(l:hdr, 0, l:textw)
         endif
         let s:winlist_hdr_tids[len(l:lines) + 1] = l:tid
         call add(l:lines, l:hdr)
@@ -2336,6 +2364,13 @@ function! WinListRefreshSoon() abort
         return
     endif
 
+    " CHỈ refresh khi con trỏ đang thao tác với CỬA SỔ CODE. Đứng ở WinList /
+    " NERDTree (ví dụ vừa kéo vạch chia) thì bỏ qua -> không có lần dựng lại
+    " panel nào chen vào lúc bạn đang chỉnh layout.
+    if WinListIsSpecial() || WinListIsNERDTree()
+        return
+    endif
+
     " Sau khi nhảy file: giữ yên 0.8s. Panel dựng lại rất đắt trên NFS và
     " chính nó làm cú nhảy bị lag.
     if !empty(s:wl_quiet_until)
@@ -2467,51 +2502,51 @@ function! PanelOpenWithNERDTree() abort
         return
     endif
 
+    " Layout đích:  NERDTree | WinList | code   (NA CỘT RIÊNG, không xếp chồng)
+    let l:prev_buf = bufnr('%')
+
     let g:panel_opening = 1
 
     try
+        if !WinListIsOpen()
+            silent! call CombinedPanelOpen()
+        endif
+
         if !NERDTreeIsOpen()
             let l:cwd = filereadable(expand('%:p'))
                 \ ? fnamemodify(expand('%:p'), ':h')
                 \ : getcwd()
             execute 'NERDTree ' . fnameescape(l:cwd)
-            execute 'vertical resize ' . s:ColumnWidth()
-            setlocal winfixwidth
         endif
 
-        let l:nt = -1
+        " NERDTree: cột trái ngoài cùng, bề ngang riêng
+        silent! call SyncNERDTreeWidth()
         for l:i in range(1, winnr('$'))
             if WinListIsNERDTree(winbufnr(l:i))
-                let l:nt = l:i
+                execute 'noautocmd ' . l:i . 'wincmd w'
+                setlocal winfixwidth
                 break
             endif
         endfor
 
-        if l:nt != -1 && !WinListIsOpen()
-            let l:half = WinListHalfHeight()
+        " WinList: cột giữa, luôn giữ bề ngang g.winlist_width (36)
+        silent! call WinListFixWidth()
 
-            execute 'noautocmd ' . l:nt . 'wincmd w'
-            execute 'aboveleft ' . l:half . 'split ' . WinListBufName()
-            call s:SetupWinListWindow()
-            execute 'vertical resize ' . s:ColumnWidth()
-
-            let l:nt2 = -1
-            for l:i in range(1, winnr('$'))
-                if WinListIsNERDTree(winbufnr(l:i))
-                    let l:nt2 = l:i
-                    break
-                endif
-            endfor
-            if l:nt2 != -1
-                execute 'noautocmd ' . l:nt2 . 'wincmd w'
-                execute 'resize ' . l:half
-                setlocal winfixwidth winfixheight
-            endif
-
-            let g:winlist_tab_open[tabpagenr()] = 1
-        endif
-
+        let g:winlist_tab_open[tabpagenr()] = 1
         let g:panel_nerdtree_open = 1
+
+        " Bảo hiểm: luôn còn ít nhất 1 cửa sổ nội dung
+        let l:has_content = 0
+        for l:i in range(1, winnr('$'))
+            let l:bn = winbufnr(l:i)
+            if !WinListIsWinList(l:bn) && !WinListIsNERDTree(l:bn)
+                let l:has_content = 1
+                break
+            endif
+        endfor
+        if !l:has_content && l:prev_buf > 0 && bufname(l:prev_buf) !=# ''
+            execute 'botright vsplit ' . fnameescape(bufname(l:prev_buf))
+        endif
     finally
         let g:panel_opening = 0
     endtry
@@ -2522,6 +2557,10 @@ function! PanelOpenWithNERDTree() abort
     endif
 
     silent! call WinListRefreshAllTabs()
+    let l:wl_buf = bufnr(WinListBufName())
+    if l:wl_buf > 0 && empty(getbufline(l:wl_buf, 1, 2))
+        silent! call s:WinListRefresh()
+    endif
 endfunction
 
 function! NERDTreePanelToggle() abort
@@ -2533,11 +2572,26 @@ function! NERDTreePanelToggle() abort
         if l:back != -1
             execute 'noautocmd ' . l:back . 'wincmd w'
         endif
+        " NERDTree đóng -> cột trái phải trả về cỡ WinList (36), không để dư 78
+        let s:wl_col_width = -1
+        silent! call WinListFixWidth()
         silent! call WinListRefreshAllTabs()
     else
         silent! call PanelOpenWithNERDTree()
+        " Mở xong: đồng bộ bề ngang của CẢ HAI theo `s:ColumnWidth()` (78) và
+        " đồng bộ lại lần nữa sau khi Vim ổn định layout (timer 60ms).
+        let s:wl_col_width = -1
+        silent! call SyncNERDTreeWidth()
+        silent! call WinListFixWidth()
+        call timer_start(60, {-> s:SyncPanelWidthsLater()})
         call timer_start(80, {-> s:FocusNERDTreeWindow()})
     endif
+endfunction
+
+function! s:SyncPanelWidthsLater(...) abort
+    let s:wl_col_width = -1
+    silent! call SyncNERDTreeWidth()
+    silent! call WinListFixWidth()
 endfunction
 
 function! CombinedPanelClose() abort
@@ -3066,6 +3120,45 @@ function! WinListOnTabNew() abort
     let g:winlist_tab_open[l:tabnr] = 1
 endfunction
 
+let s:wl_both_last = reltime()
+
+function! s:RefreshPanelsSoon() abort
+    if g:winlist_opening || g:panel_opening || g:netrw_expanding
+        return
+    endif
+    if mode() =~# '^[iRvVsSt!]'
+        return
+    endif
+    " chỉ khi con trỏ đang ở cửa sổ NỘI DUNG
+    if WinListIsSpecial() || WinListIsNERDTree()
+        return
+    endif
+    if reltimefloat(reltime(s:wl_both_last)) < 0.3
+        return
+    endif
+    let s:wl_both_last = reltime()
+
+    silent! call WinListRefreshSoon()
+
+    " Vào cửa sổ code = "chốt" lại layout: trả 2 panel về cỡ cấu hình
+    " (WinList = g:winlist_width, NERDTree = g:NERDTreeWinSize). Trong lúc con
+    " trỏ còn ở panel thì KHÔNG đụng, nên kéo vạch chia vẫn giữ nguyên.
+    silent! call WinListFixWidth()
+    silent! call SyncNERDTreeWidth()
+
+    if exists(':NERDTreeRefreshRoot')
+        let l:cur = winnr()
+        for l:i in range(1, winnr('$'))
+            if WinListIsNERDTree(winbufnr(l:i))
+                execute 'noautocmd ' . l:i . 'wincmd w'
+                silent! NERDTreeRefreshRoot
+                execute 'noautocmd ' . l:cur . 'wincmd w'
+                break
+            endif
+        endfor
+    endif
+endfunction
+
 augroup WinListAuto
     autocmd!
     autocmd BufWritePost * silent! call WinListRefreshSoon()
@@ -3077,6 +3170,9 @@ augroup WinListAuto
     autocmd WinEnter * silent! call WinListCheckAutoCloseTab()
     autocmd WinEnter * silent! call WinListRefreshSoon()
     autocmd BufEnter * silent! call WinListRefreshSoon()
+    " Con trỏ sang CỬA SỔ CODE -> refresh CẢ WinList VÀ NERDTree (gộp, tối đa
+    " 1 lần/300ms). Đứng ở panel thì bỏ qua nên kéo vạch chia không bị chen.
+    autocmd WinEnter,BufEnter * silent! call s:RefreshPanelsSoon()
 
     autocmd TabEnter * silent! call WinListApplyStatusLine()
 
@@ -4600,230 +4696,90 @@ function! s:VimrcManualContent() abort
     let l:L = []
     call add(l:L, '═══════════════════════════════════════════════════════════════════')
     call add(l:L, '  VIMRC MANUAL — haozxje custom GVim config   (F1 / q to close)')
-    call add(l:L, '  Version 7.54  ·  2026-11-19')
+    call add(l:L, '  Version ' . substitute(g:haoz_vimrc_version, '^V', '', '') . '  ·  ' . strftime('%Y-%m-%d'))
     call add(l:L, '═══════════════════════════════════════════════════════════════════')
     call add(l:L, '')
 
     call add(l:L, '▶ STATUSLINE')
-    call add(l:L, '  • Bố cục: `~/.vimrc` bên trái, `[CL<current>:TL<total>]` bên phải')
-    call add(l:L, '     CL = dòng hiện tại, TL = tổng số dòng của buffer')
-    call add(l:L, '  • Thứ tự BỐN khối, SÁT nhau không dấu cách:')
-    call add(l:L, '     `[CL12:TL431][4sp][systemverilog][V7.54]`')
-    call add(l:L, '  • Khối 2 `[<indent>]` — dò từ NỘI DUNG buffer:')
-    call add(l:L, '     `[4sp]` = thụt 4 cột bằng dấu cách, `[8tb]` = thụt bằng TAB,')
-    call add(l:L, '     `[mix]` = trộn cả hai (mỗi loại >= 10% số dòng có thụt).')
-    call add(l:L, '     Khuôn: `<cỡ><tb|sp>`')
-    call add(l:L, '  • AUTO-DETECT INDENT (kiểu VSCode): mở file là quét tối đa 400')
-    call add(l:L, '     dòng MỘT LẦN, tự đặt `expandtab`/`noexpandtab` + `tabstop`/')
-    call add(l:L, '     `shiftwidth`/`softtabstop` theo file.  Bỏ qua file md và file')
-    call add(l:L, '     không tên.  Tắt: `let g:haoz_autoindent = 0`; đổi số dòng quét:')
-    call add(l:L, '     `let g:haoz_autoindent_maxlines = 800`.  Không chạy lại khi gõ.')
-    call add(l:L, '  • Khối 3 `[<filetype>]` — filetype/syntax của buffer')
-    call add(l:L, '     Buffer RỖNG (chưa có nội dung) hiện `[none]`, kể cả khi')
-    call add(l:L, '     filetype chỉ là `log` do autocmd đặt mặc định.')
-    call add(l:L, '  • Khối 4 `[Vx]` — VERSION của chính file .vimrc này, đọc từ')
-    call add(l:L, '     header (`Version  : X.Y`) lúc khởi động -> bump header là')
-    call add(l:L, '     statusline tự đổi, không phải sửa thêm chỗ nào.')
-    call add(l:L, '     (`g:haoz_vimrc_version`; không đọc được file -> `[V?]`)')
-    call add(l:L, '  • Cửa sổ ĐANG FOCUS (`StatusLine`): nền `#001933` = nền statusline')
-    call add(l:L, '     của panel WinList (`WinListSLLabel`), chữ `#00ffff` = đúng màu')
-    call add(l:L, '     `CursorLineNr` (số hàng của dòng con trỏ đang đứng).')
-    call add(l:L, '  • Cửa sổ KHÔNG focus dùng `StatusLineNC`: chữ xám `#6c6c6c` trên')
-    call add(l:L, '     nền `#1c1c1c` -> mờ hẳn, nhìn là biết cửa sổ nào đang làm việc.')
-    call add(l:L, '  • `s:StatusLineColors()` + autocmd `ColorScheme` -> màu trên KHÔNG')
-    call add(l:L, '     bị `colors/haoz.vim` (`StatusLine` = xanh, `StatusLineNC` = xanh)')
-    call add(l:L, '     ghi đè lại mỗi lần đổi colorscheme.')
-    call add(l:L, '  • Nền statusline đổi theo mode: `#001933` (Normal), cam `#661900`')
-    call add(l:L, '     (Insert), xanh lá `#006619` (Replace). CHỮ giữ nguyên')
-    call add(l:L, '     `#00ffff` cho cả 3 mode (`s:haoz_sl_insbg` / `s:haoz_sl_repbg`')
-    call add(l:L, '     chỉ đổi nền).')
+    call add(l:L, '  • Bố cục: `~/.vimrc` bên trái, `[CL<current>:TL<total>]` bên phải CL = dòng hiện tại, TL = tổng số dòng của buffer')
+    call add(l:L, '  • Thứ tự BỐN khối, SÁT nhau không dấu cách: `[CL12:TL431][4sp][systemverilog][V7.54]`')
+    call add(l:L, '  • Khối 2 `[<indent>]` — dò từ NỘI DUNG buffer: `[4sp]` = thụt 4 cột bằng dấu cách, `[8tb]` = thụt bằng TAB, `[mix]` = trộn cả hai (mỗi loại >= 10% số dòng có thụt). Khuôn: `<cỡ><tb|sp>`')
+    call add(l:L, '  • AUTO-DETECT INDENT (kiểu VSCode): mở file là quét tối đa 400 dòng MỘT LẦN, tự đặt `expandtab`/`noexpandtab` + `tabstop`/ `shiftwidth`/`softtabstop` theo file.  Bỏ qua file md và file không tên.  Tắt: `let g:haoz_autoindent = 0`; đổi số dòng quét: `let g:haoz_autoindent_maxlines = 800`.  Không chạy lại khi gõ.')
+    call add(l:L, '  • Khối 3 `[<filetype>]` — filetype/syntax của buffer Buffer RỖNG (chưa có nội dung) hiện `[none]`, kể cả khi filetype chỉ là `log` do autocmd đặt mặc định.')
+    call add(l:L, '  • Khối 4 `[Vx]` — VERSION của chính file .vimrc này, đọc từ header (`Version  : X.Y`) lúc khởi động -> bump header là statusline tự đổi, không phải sửa thêm chỗ nào. (`g:haoz_vimrc_version`; không đọc được file -> `[V?]`)')
+    call add(l:L, '  • Cửa sổ ĐANG FOCUS (`StatusLine`): nền `#001933` = nền statusline của panel WinList (`WinListSLLabel`), chữ `#00ffff` = đúng màu `CursorLineNr` (số hàng của dòng con trỏ đang đứng).')
+    call add(l:L, '  • Cửa sổ KHÔNG focus dùng `StatusLineNC`: chữ xám `#6c6c6c` trên nền `#1c1c1c` -> mờ hẳn, nhìn là biết cửa sổ nào đang làm việc.')
+    call add(l:L, '  • `s:StatusLineColors()` + autocmd `ColorScheme` -> màu trên KHÔNG bị `colors/haoz.vim` (`StatusLine` = xanh, `StatusLineNC` = xanh) ghi đè lại mỗi lần đổi colorscheme.')
+    call add(l:L, '  • Nền statusline đổi theo mode: `#001933` (Normal), cam `#661900` (Insert), xanh lá `#006619` (Replace). CHỮ giữ nguyên `#00ffff` cho cả 3 mode (`s:haoz_sl_insbg` / `s:haoz_sl_repbg` chỉ đổi nền).')
     call add(l:L, '')
 
     call add(l:L, '▶ TAB LABEL & WINDOW TITLE')
-    call add(l:L, '  • Cả hai luôn hiện tên FILE THẬT, kể cả khi focus đang ở panel')
-    call add(l:L, '     WinList/NERDTree — không còn hiện "__WindowList__"')
-    call add(l:L, '  • Tab label: `GuiTabLabel()` → tên file + [M] + [RO]')
-    call add(l:L, '     CÓ CACHE: chỉ dựng lại khi có sự kiện tab/buffer/window; gõ')
-    call add(l:L, '     phím chỉ cập nhật tab hiện tại.  (Trước: tính lại MỌI tab ở')
-    call add(l:L, '     mỗi lần redraw -> mở nhiều tab là lag.)')
-    call add(l:L, '  • Window title: `GuiTitle()` qua `titlestring`, dạng')
-    call add(l:L, '     `<thư mục> — <file> [M] [RO] (tab/tổng) — GVIM`')
+    call add(l:L, '  • Cả hai luôn hiện tên FILE THẬT, kể cả khi focus đang ở panel WinList/NERDTree — không còn hiện "__WindowList__"')
+    call add(l:L, '  • Tab label: `GuiTabLabel()` → tên file + [M] + [RO] CÓ CACHE: chỉ dựng lại khi có sự kiện tab/buffer/window; gõ phím chỉ cập nhật tab hiện tại.  (Trước: tính lại MỌI tab ở mỗi lần redraw -> mở nhiều tab là lag.)')
+    call add(l:L, '  • Window title: `GuiTitle()` qua `titlestring`, dạng `<thư mục> — <file> [M] [RO] (tab/tổng) — GVIM`')
     call add(l:L, '  • Cả hai dùng chung `s:IsPanelBuf()` để bỏ qua buffer panel')
     call add(l:L, '')
 
     call add(l:L, '▶ COMMENT SYSTEM')
     call add(l:L, '  • `cc`        Toggle comment on line (Normal) / range (Visual)')
     call add(l:L, '  • `hh`        Toggle trailing haozxje tag at end of line')
-    call add(l:L, '  • `ch`        Toggle leading haozxje tag at start of code')
-    call add(l:L, '     Tag luôn kèm timestamp: `[haozxje-YYYYMMDD-HHMM] <lý do>`')
-    call add(l:L, '     (leader auto-detected per filetype: // # % " ; >)')
+    call add(l:L, '  • `ch`        Toggle leading haozxje tag at start of code Tag luôn kèm timestamp: `[haozxje-YYYYMMDD-HHMM] <lý do>` (leader auto-detected per filetype: // # % " ; >)')
     call add(l:L, '')
 
     call add(l:L, '▶ SENTENCE INSERT  (GVim: dd / dm)')
     call add(l:L, '  • `dd`  Chèn NGAY câu đầu tiên của `g:haoz_sentences`')
-    call add(l:L, '  • `dm`  Menu chọn câu (↑↓ hoặc click chuột, Enter = chèn,')
-    call add(l:L, '     Esc = huỷ); nơi không có popup_menu thì dùng inputlist')
-    call add(l:L, '  • Câu được chèn thành DÒNG MỚI NGAY DƯỚI dòng con trỏ, con trỏ')
-    call add(l:L, '     nhảy xuống dòng vừa chèn; dòng trước/sau KHÔNG bị sửa ký tự')
-    call add(l:L, '     nào (chỉ dịch số dòng); `u` = undo 1 bước.')
-    call add(l:L, '  • Dòng mới LẤY ĐÚNG LỀ của dòng đang đứng (space/tab như file) ->')
-    call add(l:L, '     câu thẳng hàng với code xung quanh; con trỏ đặt ở ký tự đầu câu.')
-    call add(l:L, '  • Hàm: `HaozInsertSentenceLine()`, `HaozSentenceMenu()`,')
-    call add(l:L, '     `HaozSentenceMenuPick()`; phím map trong `.gvimrc` (ở đó `d`')
-    call add(l:L, '     đã disable nên dd/dm không giành mất lệnh nào).')
-    call add(l:L, '  • Sửa danh sách câu: trực tiếp trong `g:haoz_sentences`, hoặc')
-    call add(l:L, '     `:SentenceAdd <câu>` (trong phiên) / `:SentenceList` (xem).')
-    call add(l:L, '  • Chèn bằng `append()` rồi đưa con trỏ xuống dòng mới — KHÔNG')
-    call add(l:L, '     dùng `:put =` vì `:execute` hiểu dấu `"` trong câu là COMMENT')
-    call add(l:L, '     -> lệnh bị cắt, lỗi `E115: Missing quote`, không chèn được.')
-    call add(l:L, '  • Sau khi chèn tự `zv` (mở fold đang che dòng mới) + `redraw` +')
-    call add(l:L, '     echo số dòng, để không bị hiểu nhầm là "không chèn được".')
+    call add(l:L, '  • `dm`  Menu chọn câu (↑↓ hoặc click chuột, Enter = chèn, Esc = huỷ); nơi không có popup_menu thì dùng inputlist')
+    call add(l:L, '  • Câu được chèn thành DÒNG MỚI NGAY DƯỚI dòng con trỏ, con trỏ nhảy xuống dòng vừa chèn; dòng trước/sau KHÔNG bị sửa ký tự nào (chỉ dịch số dòng); `u` = undo 1 bước.')
+    call add(l:L, '  • Dòng mới LẤY ĐÚNG LỀ của dòng đang đứng (space/tab như file) -> câu thẳng hàng với code xung quanh; con trỏ đặt ở ký tự đầu câu.')
+    call add(l:L, '  • Hàm: `HaozInsertSentenceLine()`, `HaozSentenceMenu()`, `HaozSentenceMenuPick()`; phím map trong `.gvimrc` (ở đó `d` đã disable nên dd/dm không giành mất lệnh nào).')
+    call add(l:L, '  • Sửa danh sách câu: trực tiếp trong `g:haoz_sentences`, hoặc `:SentenceAdd <câu>` (trong phiên) / `:SentenceList` (xem).')
+    call add(l:L, '  • Chèn bằng `append()` rồi đưa con trỏ xuống dòng mới — KHÔNG dùng `:put =` vì `:execute` hiểu dấu `"` trong câu là COMMENT -> lệnh bị cắt, lỗi `E115: Missing quote`, không chèn được.')
+    call add(l:L, '  • Sau khi chèn tự `zv` (mở fold đang che dòng mới) + `redraw` + echo số dòng, để không bị hiểu nhầm là "không chèn được".')
     call add(l:L, '')
 
     call add(l:L, '▶ AUTO-SAVE & AUTO-FEATURES')
-    call add(l:L, '  • Buffer auto-saves (if writable): TextChanged HOÃN 1000ms')
-    call add(l:L, '     (`g:autosave_delay`, sửa tiếp thì timer reset); InsertLeavePre,')
-    call add(l:L, '     InsertLeave, BufLeave, WinLeave, TabLeave, BufWinLeave,')
-    call add(l:L, '     FocusLost, VimLeavePre, CursorHold(I) ghi NGAY buffer VỪA rời.')
-    call add(l:L, '     Danh sách event được đăng ký bằng vòng lặp + `exists(''##Event'')`')
-    call add(l:L, '     -> Vim cũ thiếu `InsertLeavePre` (chỉ có từ Vim 8.2) KHÔNG còn')
-    call add(l:L, '     báo `E216` và KHÔNG cắt phần còn lại của file .vimrc.')
-    call add(l:L, '     -> Nhấn Esc là file trên đĩa đã đổi NGAY, không chờ 1 giây.')
-    call add(l:L, '  • DIFF/GDIFF: mỗi sự kiện rời cửa sổ/tab đều ghi buffer đang sửa')
-    call add(l:L, '     (`<abuf>` được truyền vào), và timer còn fallback: nếu buffer')
-    call add(l:L, '     đó không còn là buffer hiện tại thì `s:AutoSaveWrite()` tự')
-    call add(l:L, '     nhảy sang cửa sổ/tab đang hiện nó (`noautocmd`), ghi, rồi')
-    call add(l:L, '     quay lại chỗ cũ -> không cần focus tab đã sửa mới chịu ghi.')
-    call add(l:L, '  • Đang gõ trong Insert CHƯA ghi (không có TextChangedI) -> thoát')
-    call add(l:L, '     Insert là ghi. Điều kiện: `&modified`, không readonly,')
-    call add(l:L, '     modifiable, buftype rỗng, có tên file (WinList/NERDTree/help')
-    call add(l:L, '     không bị ghi). Tắt hẳn: `let g:autosave_enable = 0`')
+    call add(l:L, '  • Buffer auto-saves (if writable): TextChanged HOÃN 1000ms (`g:autosave_delay`, sửa tiếp thì timer reset); InsertLeavePre, InsertLeave, BufLeave, WinLeave, TabLeave, BufWinLeave, FocusLost, VimLeavePre, CursorHold(I) ghi NGAY buffer VỪA rời. Danh sách event được đăng ký bằng vòng lặp + `exists(''##Event'')` -> Vim cũ thiếu `InsertLeavePre` (chỉ có từ Vim 8.2) KHÔNG còn báo `E216` và KHÔNG cắt phần còn lại của file .vimrc. -> Nhấn Esc là file trên đĩa đã đổi NGAY, không chờ 1 giây.')
+    call add(l:L, '  • DIFF/GDIFF: mỗi sự kiện rời cửa sổ/tab đều ghi buffer đang sửa (`<abuf>` được truyền vào), và timer còn fallback: nếu buffer đó không còn là buffer hiện tại thì `s:AutoSaveWrite()` tự nhảy sang cửa sổ/tab đang hiện nó (`noautocmd`), ghi, rồi quay lại chỗ cũ -> không cần focus tab đã sửa mới chịu ghi.')
+    call add(l:L, '  • Đang gõ trong Insert CHƯA ghi (không có TextChangedI) -> thoát Insert là ghi. Điều kiện: `&modified`, không readonly, modifiable, buftype rỗng, có tên file (WinList/NERDTree/help không bị ghi). Tắt hẳn: `let g:autosave_enable = 0`')
     call add(l:L, '  • Unset filetype auto-defaults to "log" on read')
-    call add(l:L, '  • `*.md` mang ft `md`, KHÔNG gọi `md#setup()` (7 phím leader')
-    call add(l:L, '     `\= \- \l \x \t \z \p` của plugin đã bỏ; chỉ giữ fold + lệnh)')
-    call add(l:L, '  • FTPPLUGIN md ĐÃ TẮT: đầu file `~/.vim/ftplugin/md.vim` có công')
-    call add(l:L, '     tắc `g:md_ftplugin_enable` (mặc định 0 -> `finish` ngay).')
-    call add(l:L, '     Buffer .md CHỈ còn syntax tô màu + fold/nowrap của vimrc.')
-    call add(l:L, '     Bật lại toàn bộ tính năng md: `let g:md_ftplugin_enable = 1`.')
-    call add(l:L, '     → plugin `hughbien/md-vim`; bản riêng của haozxje CHỈ 2 file:')
-    call add(l:L, '     `~/.vim/syntax/md.vim` + `~/.vim/ftplugin/md.vim`')
-    call add(l:L, '     (repo KHÔNG có autoload/ — md#setup nằm ngay trong ftplugin).')
-    call add(l:L, '     Ngôn ngữ trong fence: `g:md_fenced_languages` (sv, v, c, …)')
-    call add(l:L, '     Bản riêng: chữ thường TRẮNG; **đậm**/*nghiêng* đổi sang REGION')
-    call add(l:L, '     nên tô được cả khi xuống dòng; dòng thụt 4 space VẪN có syntax')
-    call add(l:L, '     (tắt: `let g:md_indent_is_code = 0`); mục list chia 3 cấp màu')
-    call add(l:L, '     theo độ thụt (0-3 / 4-7 / >=8 space). `code` chứa `/`')
-    call add(l:L, '     (đường dẫn) = XANH BIỂN; dấu ``` mở/đóng fence = CAM')
-    call add(l:L, '     (không nền).  NỀN XÁM `g:md_fence_bg` có cạnh TRÁI = lề NHỎ')
-    call add(l:L, '     NHẤT của khối (các dòng THẲNG CỘT) và chạy tới HẾT DÒNG;')
-    call add(l:L, '     cạnh phải cũng thẳng hàng nên thành hình chữ nhật.  Mặc định')
-    call add(l:L, '     `#363636` = đúng màu `highlight CursorLine` trong vimrc.')
-    call add(l:L, '     Cạnh phải thẳng hàng nhờ formatter đệm space cuối dòng trong')
-    call add(l:L, '     fence (`let g:md_fence_pad = 0` để tắt; `g:md_fence_bg =')
-    call add(l:L, '     ''NONE''` để tắt hẳn nền).  Chữ có màu riêng vẫn giữ màu.')
-    call add(l:L, '     Nền do ftplugin/md.vim vẽ bằng matchaddpos (`s:FenceBgApply`),')
-    call add(l:L, '     KHÔNG bằng syntax: `syn keyword` đứng đầu dòng luôn thắng syn')
-    call add(l:L, '     match/region nên tô nền bằng syntax thì dòng mở đầu bằng')
-    call add(l:L, '     bit/if/constraint/end bị mất nền.')
-    call add(l:L, '     BẢNG markdown cũng được tô nền y như khối ``` (`g:md_table_bg')
-    call add(l:L, '     = 0` để tắt); dòng phân cách `| --- |` màu XANH BIỂN giống')
-    call add(l:L, '     path (mdTableHead).')
-    call add(l:L, '     Phím: CHỈ `za` (toggle fold hiện tại) + `zo` (toggle tất cả)')
-    call add(l:L, '     FORMAT: TẮT HẾT.  Không tự format khi mở/sửa/ghi file, và')
-    call add(l:L, '     `:MdFormatTable` cũng đã tắt (chỉ báo "disabled").  Chỉ còn')
-    call add(l:L, '     SYNTAX tô màu.  Nếu thật sự cần: `:MdFormat` (format cả file)')
-    call add(l:L, '     hoặc bật tự format bằng `let g:md_autoformat = 1`.')
-    call add(l:L, '     `indentexpr` giữ lề mục con; `<Tab>`')
-    call add(l:L, '     (sw=4) để lùi thêm 1 cấp.')
-    call add(l:L, '     (Code căn bảng vẫn còn nguyên trong ftplugin, nhưng KHÔNG')
-    call add(l:L, '     chạy ở đâu cả vì format đã tắt — bật lại bằng g:md_autoformat=1')
-    call add(l:L, '     hoặc gọi :MdFormat.)')
-    call add(l:L, '  • THEO LINK NỘI BỘ: đặt con trỏ lên `[text](#anchor)` (bảng')
-    call add(l:L, '     Contents) rồi `<C-]>` hoặc DOUBLE-CLICK -> nhảy tới tiêu đề')
-    call add(l:L, '     có slug khớp (GitHub-style, giữ dấu tiếng Việt; không khớp')
-    call add(l:L, '     chính xác thì so lần 2 sau khi bỏ dấu cả hai phía; vẫn không')
-    call add(l:L, '     khớp thì so TIỀN TỐ, và anchor `%xx` được giải mã). Tiêu đề')
-    call add(l:L, '     thụt lề bao nhiêu cũng được. Link không nằm dưới con trỏ mà')
-    call add(l:L, '     dòng chỉ có 1 link thì vẫn nhảy.  Nhảy xong TỰ VỀ NORMAL')
-    call add(l:L, '     (double-click không để lại Visual mode).')
-    call add(l:L, '     Lệnh: `:MdLink`.  (`:MdSyn` = soi nhóm syntax/màu dưới con trỏ)')
-    call add(l:L, '     (FOLD của .md xem mục ▶ FOLDING)')
-    call add(l:L, '  • `noautoread` — KHÔNG tự nạp lại file khi file đổi trên đĩa')
-    call add(l:L, '     (NFS lệch giờ làm Vim tưởng file đổi liên tục -> tự reload, MẤT')
-    call add(l:L, '     dòng chưa ghi, con trỏ nhảy).  Muốn nạp lại: `:e` (hoặc `:e!`).')
-    call add(l:L, '     `FileChangedShell` chặn nạp lại nếu buffer còn thay đổi chưa ghi.')
-    call add(l:L, '  • SWAP FILE: vẫn bật (lưới an toàn cho auto-save), nhưng dồn về')
-    call add(l:L, '     `~/.vim/swp/` — không rải *.swp trong cây source')
-    call add(l:L, '  • `shortmess+=A`: gặp file đã có swap thì KHÔNG hỏi')
-    call add(l:L, '     "[O]pen Read-Only / (E)dit anyway ..."), vào thẳng EDIT')
+    call add(l:L, '  • `*.md` mang ft `md`, KHÔNG gọi `md#setup()` (7 phím leader `\= \- \l \x \t \z \p` của plugin đã bỏ; chỉ giữ fold + lệnh)')
+    call add(l:L, '  • FTPPLUGIN md ĐÃ TẮT: đầu file `~/.vim/ftplugin/md.vim` có công tắc `g:md_ftplugin_enable` (mặc định 0 -> `finish` ngay). Buffer .md CHỈ còn syntax tô màu + fold/nowrap của vimrc. Bật lại toàn bộ tính năng md: `let g:md_ftplugin_enable = 1`. → plugin `hughbien/md-vim`; bản riêng của haozxje CHỈ 2 file: `~/.vim/syntax/md.vim` + `~/.vim/ftplugin/md.vim` (repo KHÔNG có autoload/ — md#setup nằm ngay trong ftplugin). Ngôn ngữ trong fence: `g:md_fenced_languages` (sv, v, c, …) Bản riêng: chữ thường TRẮNG; **đậm**/*nghiêng* đổi sang REGION nên tô được cả khi xuống dòng; dòng thụt 4 space VẪN có syntax (tắt: `let g:md_indent_is_code = 0`); mục list chia 3 cấp màu theo độ thụt (0-3 / 4-7 / >=8 space). `code` chứa `/` (đường dẫn) = XANH BIỂN; dấu ``` mở/đóng fence = CAM (không nền).  NỀN XÁM `g:md_fence_bg` có cạnh TRÁI = lề NHỎ NHẤT của khối (các dòng THẲNG CỘT) và chạy tới HẾT DÒNG; cạnh phải cũng thẳng hàng nên thành hình chữ nhật.  Mặc định `#363636` = đúng màu `highlight CursorLine` trong vimrc. Cạnh phải thẳng hàng nhờ formatter đệm space cuối dòng trong fence (`let g:md_fence_pad = 0` để tắt; `g:md_fence_bg = ''NONE''` để tắt hẳn nền).  Chữ có màu riêng vẫn giữ màu. Nền do ftplugin/md.vim vẽ bằng matchaddpos (`s:FenceBgApply`), KHÔNG bằng syntax: `syn keyword` đứng đầu dòng luôn thắng syn match/region nên tô nền bằng syntax thì dòng mở đầu bằng bit/if/constraint/end bị mất nền. BẢNG markdown cũng được tô nền y như khối ``` (`g:md_table_bg = 0` để tắt); dòng phân cách `| --- |` màu XANH BIỂN giống path (mdTableHead). Phím: CHỈ `za` (toggle fold hiện tại) + `zo` (toggle tất cả) FORMAT: TẮT HẾT.  Không tự format khi mở/sửa/ghi file, và `:MdFormatTable` cũng đã tắt (chỉ báo "disabled").  Chỉ còn SYNTAX tô màu.  Nếu thật sự cần: `:MdFormat` (format cả file) hoặc bật tự format bằng `let g:md_autoformat = 1`. `indentexpr` giữ lề mục con; `<Tab>` (sw=4) để lùi thêm 1 cấp. (Code căn bảng vẫn còn nguyên trong ftplugin, nhưng KHÔNG chạy ở đâu cả vì format đã tắt — bật lại bằng g:md_autoformat=1 hoặc gọi :MdFormat.)')
+    call add(l:L, '  • THEO LINK NỘI BỘ: đặt con trỏ lên `[text](#anchor)` (bảng Contents) rồi `<C-]>` hoặc DOUBLE-CLICK -> nhảy tới tiêu đề có slug khớp (GitHub-style, giữ dấu tiếng Việt; không khớp chính xác thì so lần 2 sau khi bỏ dấu cả hai phía; vẫn không khớp thì so TIỀN TỐ, và anchor `%xx` được giải mã). Tiêu đề thụt lề bao nhiêu cũng được. Link không nằm dưới con trỏ mà dòng chỉ có 1 link thì vẫn nhảy.  Nhảy xong TỰ VỀ NORMAL (double-click không để lại Visual mode). Lệnh: `:MdLink`.  (`:MdSyn` = soi nhóm syntax/màu dưới con trỏ) (FOLD của .md xem mục ▶ FOLDING)')
+    call add(l:L, '  • `noautoread` — KHÔNG tự nạp lại file khi file đổi trên đĩa (NFS lệch giờ làm Vim tưởng file đổi liên tục -> tự reload, MẤT dòng chưa ghi, con trỏ nhảy).  Muốn nạp lại: `:e` (hoặc `:e!`). `FileChangedShell` chặn nạp lại nếu buffer còn thay đổi chưa ghi.')
+    call add(l:L, '  • SWAP FILE: vẫn bật (lưới an toàn cho auto-save), nhưng dồn về `~/.vim/swp/` — không rải *.swp trong cây source')
+    call add(l:L, '  • `shortmess+=A`: gặp file đã có swap thì KHÔNG hỏi "[O]pen Read-Only / (E)dit anyway ..."), vào thẳng EDIT')
     call add(l:L, '  • Cursor position restored on reopening a file')
     call add(l:L, '  • Auto-comment continuation disabled (fo-=c,r,o)')
     call add(l:L, '')
 
     call add(l:L, '▶ PERFORMANCE (các chỗ đã tối ưu)')
-    call add(l:L, '  • AUTO-SAVE: TextChanged chỉ HẸN ghi sau 1000ms')
-    call add(l:L, '     (`let g:autosave_delay = 1500`); các event rời buffer/tab ghi')
-    call add(l:L, '     ngay -> không còn 1 lần ghi đĩa cho MỖI phím sửa')
-    call add(l:L, '  • WINLIST: mọi event đều đi qua `WinListRefreshSoon()` — gộp')
-    call add(l:L, '     nhiều event liền nhau thành 1 lần dựng (40ms) + 1 lần dựng bù')
-    call add(l:L, '     (60ms); panel ẩn thì KHÔNG dựng nội dung; `syntax match` của')
-    call add(l:L, '     panel chỉ đặt 1 lần/buffer; bề ngang panel + đường dẫn rút')
-    call add(l:L, '     gọn được cache theo lần dựng')
-    call add(l:L, '  • STATUSLINE `[Nsp]`: đang Insert thì quét tối đa 1 lần/giây')
-    call add(l:L, '     (trước: quét 400 dòng cho mỗi phím); rời Insert quét lại ngay')
-    call add(l:L, '  • `[Nsp]` và `shiftwidth` GIỜ DÙNG CHUNG một quy tắc (v7.144):')
-    call add(l:L, '     bề rộng = DELTA hay gặp nhất giữa 2 dòng liên tiếp có thụt')
-    call add(l:L, '     tăng (2–8), hoà thì lấy số nhỏ; dòng TRỐNG không cắt mạch.')
-    call add(l:L, '     Trước đây statusline lấy GCD -> file thụt 4 mà có 1 dòng 6 là')
-    call add(l:L, '     GCD = 2 -> hiện `[2sp]` sai; dòng trống sau mỗi dòng (kiểu')
-    call add(l:L, '     note .md) làm mất hết delta -> cũng rơi về 2.')
+    call add(l:L, '  • AUTO-SAVE: TextChanged chỉ HẸN ghi sau 1000ms (`let g:autosave_delay = 1500`); các event rời buffer/tab ghi ngay -> không còn 1 lần ghi đĩa cho MỖI phím sửa')
+    call add(l:L, '  • WINLIST: mọi event đều đi qua `WinListRefreshSoon()` — gộp nhiều event liền nhau thành 1 lần dựng (40ms) + 1 lần dựng bù (60ms); panel ẩn thì KHÔNG dựng nội dung; `syntax match` của panel chỉ đặt 1 lần/buffer; bề ngang panel + đường dẫn rút gọn được cache theo lần dựng')
+    call add(l:L, '  • STATUSLINE `[Nsp]`: đang Insert thì quét tối đa 1 lần/giây (trước: quét 400 dòng cho mỗi phím); rời Insert quét lại ngay')
+    call add(l:L, '  • `[Nsp]` và `shiftwidth` GIỜ DÙNG CHUNG một quy tắc (v7.144): bề rộng = DELTA hay gặp nhất giữa 2 dòng liên tiếp có thụt tăng (2–8), hoà thì lấy số nhỏ; dòng TRỐNG không cắt mạch. Trước đây statusline lấy GCD -> file thụt 4 mà có 1 dòng 6 là GCD = 2 -> hiện `[2sp]` sai; dòng trống sau mỗi dòng (kiểu note .md) làm mất hết delta -> cũng rơi về 2.')
     call add(l:L, '  • Snapshot layout cho Ctrl-Shift-T vẫn chạy, tự chặn 1 lần/200ms')
-    call add(l:L, '  • INDENTLINE (vạch `┆`): plugin tự TẮT khi FileType chạy lại (file')
-    call add(l:L, '     reload/`:e`) mà không tự bật lại -> vạch biến mất.  Đã thêm')
-    call add(l:L, '     `s:HaozIndentLineRefresh()` (timer 0ms sau BufReadPost/FileType/')
-    call add(l:L, '     BufWinEnter) gọi `:IndentLinesReset` cho MỌI buffer, kể cả md')
-    call add(l:L, '     (md dùng `conceallevel=2 concealcursor=nvic` như các file khác)')
+    call add(l:L, '  • INDENTLINE (vạch `┆`): plugin tự TẮT khi FileType chạy lại (file reload/`:e`) mà không tự bật lại -> vạch biến mất.  Đã thêm `s:HaozIndentLineRefresh()` (timer 0ms sau BufReadPost/FileType/ BufWinEnter) gọi `:IndentLinesReset` cho MỌI buffer, kể cả md (md dùng `conceallevel=2 concealcursor=nvic` như các file khác)')
     call add(l:L, '  • Đo startup: `gvim --startuptime /tmp/st.log` rồi xem /tmp/st.log')
     call add(l:L, '')
 
     call add(l:L, '▶ FOLDING  (mặc định + phím, riêng cho từng loại buffer)')
-    call add(l:L, '  • `.md`: `foldmethod=indent` (C code, NHANH khi gõ) với')
-    call add(l:L, '     `shiftwidth=4` được GHIM cho buffer md (`FileType`/`BufWinEnter`)')
-    call add(l:L, '     để sleuth đổi sw cũng không làm fold sai (lỗi "fold 559 dòng").')
-    call add(l:L, '     Cấp: cột 0 = 1 (`#`,`##`), 4 space = 2 (`###`), 8 space = 3 …')
-    call add(l:L, '     Mở file: **`foldlevel=99`** -> MỞ HẾT, thấy toàn bộ nội dung.')
-    call add(l:L, '     Bấm `zo` để GẬP VỀ mức 2 (`#`/`##` mở, `###` gập `▸ ... ⋯ N dòng`)')
-    call add(l:L, '  • `.sv/.v/.svh/.svt/.svti`: `foldmethod=indent`, `foldlevel=3`.')
-    call add(l:L, '     `foldtext=HaozSvFoldText()` — GIỐNG md: `▸ <dòng đầu>  ⋯ N dòng`')
-    call add(l:L, '     `foldlevel` chỉ đặt ở lần mở buffer ĐẦU (b:haoz_fold_init) nên')
-    call add(l:L, '     buffer reload không làm fold tự gập.')
-    call add(l:L, '  • Phím: `za` = toggle fold hiện tại (Vim gốc) | `zo` = toggle')
-    call add(l:L, '     TẤT CẢ fold | `zA` = toggle fold hiện tại + toàn bộ node con')
-    call add(l:L, '     (chỉ .sv — `HaozFoldToggleRecursive`)')
-    call add(l:L, '  • `zo` toggle giữa MỞ HẾT <-> GẬP VỀ `b:haoz_fold_home`')
-    call add(l:L, '     (= 2 cho .md, 3 cho .sv)')
-    call add(l:L, '  • Mọi mapping đều `<buffer>`; `zc`/`zO`/`zC`/`zM`/`zR` vẫn là')
-    call add(l:L, '     lệnh gốc của Vim.')
+    call add(l:L, '  • `.md`: `foldmethod=indent` (C code, NHANH khi gõ) với `shiftwidth=4` được GHIM cho buffer md (`FileType`/`BufWinEnter`) để sleuth đổi sw cũng không làm fold sai (lỗi "fold 559 dòng"). Cấp: cột 0 = 1 (`#`,`##`), 4 space = 2 (`###`), 8 space = 3 … Mở file: **`foldlevel=99`** -> MỞ HẾT, thấy toàn bộ nội dung. Bấm `zo` để GẬP VỀ mức 2 (`#`/`##` mở, `###` gập `▸ ... ⋯ N dòng`)')
+    call add(l:L, '  • `.sv/.v/.svh/.svt/.svti`: `foldmethod=indent`, `foldlevel=3`. `foldtext=HaozSvFoldText()` — GIỐNG md: `▸ <dòng đầu>  ⋯ N dòng` `foldlevel` chỉ đặt ở lần mở buffer ĐẦU (b:haoz_fold_init) nên buffer reload không làm fold tự gập.')
+    call add(l:L, '  • Phím: `za` = toggle fold hiện tại (Vim gốc) | `zo` = toggle TẤT CẢ fold | `zA` = toggle fold hiện tại + toàn bộ node con (chỉ .sv — `HaozFoldToggleRecursive`)')
+    call add(l:L, '  • `zo` toggle giữa MỞ HẾT <-> GẬP VỀ `b:haoz_fold_home` (= 2 cho .md, 3 cho .sv)')
+    call add(l:L, '  • Mọi mapping đều `<buffer>`; `zc`/`zO`/`zC`/`zM`/`zR` vẫn là lệnh gốc của Vim.')
     call add(l:L, '')
 
     call add(l:L, '▶ CLIPBOARD / EDITING')
-    call add(l:L, '  • `Ctrl-C` / `Ctrl-V` / `Ctrl-X`  Copy/Paste/Cut via system clipboard "+')
-    call add(l:L, '     Normal: `C-c` = copy CẢ DÒNG (`"+yy`), `C-v` = paste (`"+p`),')
-    call add(l:L, '     `C-x` = cut dòng.  Visual: copy/paste/cut VÙNG CHỌN.  Insert:')
-    call add(l:L, '     `C-v` = paste; `C-c` KHÔNG map (thoát Insert như Vim gốc).')
-    call add(l:L, '     Vim thiếu +clipboard -> dùng xclip/xsel (cần cài trên máy).')
+    call add(l:L, '  • `Ctrl-C` / `Ctrl-V` / `Ctrl-X`  Copy/Paste/Cut via system clipboard "+ Normal: `C-c` = copy CẢ DÒNG (`"+yy`), `C-v` = paste (`"+p`), `C-x` = cut dòng.  Visual: copy/paste/cut VÙNG CHỌN.  Insert: `C-v` = paste; `C-c` KHÔNG map (thoát Insert như Vim gốc). Vim thiếu +clipboard -> dùng xclip/xsel (cần cài trên máy).')
     call add(l:L, '  • `Ctrl-Z`   Undo (Normal/Insert/Visual)')
     call add(l:L, '  • `Ctrl-U`   Toggle case of word (Normal) / selection (Visual)')
     call add(l:L, '  • `Ctrl-A`   Select whole buffer')
     call add(l:L, '  • `Ctrl-D`   Select word under cursor + set search')
     call add(l:L, '  • `Ctrl-F`   Search word under cursor / visual selection')
     call add(l:L, '  • `V`        Enter BLOCKWISE visual (remapped from linewise)')
-    call add(l:L, '  • `x` / `Del` / `o` disabled in Normal mode (no accidental')
-    call add(l:L, '     char delete / stray new line; thay bằng `dd` `S-Del` `cc` `O`)')
-    call add(l:L, '  • TRONG GVIM, `.gvimrc` (version 1.0, nạp SAU file này) disable')
-    call add(l:L, '     THÊM: `a h j k l s c v d x p o` (Normal) và `p d` (Visual)')
-    call add(l:L, '     -> điều hướng bằng phím mũi tên/chuột.  `vim` trong terminal')
-    call add(l:L, '     KHÔNG nạp .gvimrc nên các phím đó vẫn dùng bình thường.')
+    call add(l:L, '  • `x` / `Del` / `o` disabled in Normal mode (no accidental char delete / stray new line; thay bằng `dd` `S-Del` `cc` `O`)')
+    call add(l:L, '  • TRONG GVIM, `.gvimrc` (version 1.0, nạp SAU file này) disable THÊM: `a h j k l s c v d x p o` (Normal) và `p d` (Visual) -> điều hướng bằng phím mũi tên/chuột.  `vim` trong terminal KHÔNG nạp .gvimrc nên các phím đó vẫn dùng bình thường.')
     call add(l:L, '  • `S-Del`    Delete current line (dd)')
     call add(l:L, '  • `S-l`      Clear search highlight (:nohlsearch)')
     call add(l:L, '')
@@ -4836,158 +4792,61 @@ function! s:VimrcManualContent() abort
     call add(l:L, '  • `n` / `N`               Next/prev search match + re-center (zz)')
     call add(l:L, '  • `1..9,0`                Jump directly to tab N (0 = tab 10)')
     call add(l:L, '  • `Ctrl-Up` / `Ctrl-Down` Prev/Next tab')
-    call add(l:L, '  • `Alt-Left` / `Alt-Right` Cycle real editing splits')
-    call add(l:L, '     (auto-skips WinList/NERDTree panel windows)')
+    call add(l:L, '  • `Alt-Left` / `Alt-Right` Cycle real editing splits (auto-skips WinList/NERDTree panel windows)')
     call add(l:L, '')
 
     call add(l:L, '▶ SPLIT / WINDOW MANAGEMENT')
     call add(l:L, '  • `Ctrl-\`     Vertical split + focus new window')
-    call add(l:L, '  • `Enter Enter` (double-tap) Temporarily maximize current split')
-    call add(l:L, '     width (others collapse to 1 col); Enter again restores layout')
+    call add(l:L, '  • `Enter Enter` (double-tap) Temporarily maximize current split width (others collapse to 1 col); Enter again restores layout')
     call add(l:L, '  • `Ctrl-Enter` Force-expand current window immediately')
-    call add(l:L, '  • `Ctrl-W`     Close window — đẩy vào stack: file + TAB (Tab-ID) +')
-    call add(l:L, '     vị trí cửa sổ trong tab + bề rộng của nó')
-    call add(l:L, '  • `Ctrl-Shift-T` Mỗi lần bấm khôi phục ĐÚNG MỘT thứ, giống')
-    call add(l:L, '     restore tab của browser: ưu tiên TAB vừa đóng (đúng vị trí,')
-    call add(l:L, '     đúng các cửa sổ con: hướng chia + bề rộng/chiều cao + cửa sổ')
-    call add(l:L, '     active); hết tab thì đến CỬA SỔ vừa đóng bằng Ctrl-W (stack,')
-    call add(l:L, '     max 20) — về ĐÚNG TAB cũ và ĐÚNG VỊ TRÍ (cửa sổ nội dung thứ')
-    call add(l:L, '     N), đúng bề rộng.  Tab chứa cửa sổ đó đã đóng hẳn thì DỰNG')
-    call add(l:L, '     LẠI TAB đó ở vị trí cũ, chỉ với cửa sổ đang khôi phục; các')
-    call add(l:L, '     cửa sổ khác của tab đó (nếu có) đến ở những lần bấm sau,')
-    call add(l:L, '     vào đúng tab đó nhờ g:last_restored_tab.')
-    call add(l:L, '  • Đóng 1 split rồi mở split khác ĐÚNG CHỖ ĐÓ rồi đóng: entry của')
-    call add(l:L, '     split mới GHI ĐÈ split cũ (cùng tabidx + cùng ord), nên chỉ')
-    call add(l:L, '     restore đúng 1 lần cho vị trí đó, không dồn thành 2 lần bấm.')
-    call add(l:L, '  • Hết ngăn xếp: chỉ báo "không còn gì để khôi phục", không đổi')
-    call add(l:L, '     layout/buffer hiện tại (khôi phục rỗng).')
-    call add(l:L, '     WinList KHÔNG tính vào phần khôi phục: bản chụp chỉ giữ')
-    call add(l:L, '     cửa sổ nội dung; panel tự mở lại như ở mọi tab khác.')
-    call add(l:L, '     Vị trí/cửa sổ active lấy ANCHOR từ nội dung WinList (dấu `>`,')
-    call add(l:L, '     tức g:winlist_last_active theo BUFFER NUMBER) chứ không dựa')
-    call add(l:L, '     vào tabpagewinnr — vì khi chuyển qua lại giữa các tab, hoặc')
-    call add(l:L, '     khi focus đang ở panel, index đó trỏ sai cửa sổ. Khi dựng')
-    call add(l:L, '     lại thì mở theo ĐƯỜNG DẪN, không theo buffer number.')
-    call add(l:L, '  • Nếu tab mới không tạo được, hoặc không mở được file nào, thì')
-    call add(l:L, '     báo lỗi và GIỮ tab vừa đóng trong stack để bấm lại; file nào')
-    call add(l:L, '  • Chẩn đoán: `:ClosedInfo` in 2 ngăn xếp (tab/file) + Tab-ID')
-    call add(l:L, '     các tab đang mở + restore_log (lịch sử push/pop từng lần)')
-    call add(l:L, '     Mỗi lần Ctrl-Shift-T cũng tự báo nó đã')
-    call add(l:L, '     khôi phục cái gì, ở tab nào, vị trí nào, rộng bao nhiêu')
-    call add(l:L, '     không mở được cũng được nêu tên. Đặt g:tab_restore_debug=1')
-    call add(l:L, '     để in snapshot (index/dir/active/danh sách file) khi restore.')
+    call add(l:L, '  • `Ctrl-W`     Close window — đẩy vào stack: file + TAB (Tab-ID) + vị trí cửa sổ trong tab + bề rộng của nó')
+    call add(l:L, '  • `Ctrl-Shift-T` Mỗi lần bấm khôi phục ĐÚNG MỘT thứ, giống restore tab của browser: ưu tiên TAB vừa đóng (đúng vị trí, đúng các cửa sổ con: hướng chia + bề rộng/chiều cao + cửa sổ active); hết tab thì đến CỬA SỔ vừa đóng bằng Ctrl-W (stack, max 20) — về ĐÚNG TAB cũ và ĐÚNG VỊ TRÍ (cửa sổ nội dung thứ N), đúng bề rộng.  Tab chứa cửa sổ đó đã đóng hẳn thì DỰNG LẠI TAB đó ở vị trí cũ, chỉ với cửa sổ đang khôi phục; các cửa sổ khác của tab đó (nếu có) đến ở những lần bấm sau, vào đúng tab đó nhờ g:last_restored_tab.')
+    call add(l:L, '  • Đóng 1 split rồi mở split khác ĐÚNG CHỖ ĐÓ rồi đóng: entry của split mới GHI ĐÈ split cũ (cùng tabidx + cùng ord), nên chỉ restore đúng 1 lần cho vị trí đó, không dồn thành 2 lần bấm.')
+    call add(l:L, '  • Hết ngăn xếp: chỉ báo "không còn gì để khôi phục", không đổi layout/buffer hiện tại (khôi phục rỗng). WinList KHÔNG tính vào phần khôi phục: bản chụp chỉ giữ cửa sổ nội dung; panel tự mở lại như ở mọi tab khác. Vị trí/cửa sổ active lấy ANCHOR từ nội dung WinList (dấu `>`, tức g:winlist_last_active theo BUFFER NUMBER) chứ không dựa vào tabpagewinnr — vì khi chuyển qua lại giữa các tab, hoặc khi focus đang ở panel, index đó trỏ sai cửa sổ. Khi dựng lại thì mở theo ĐƯỜNG DẪN, không theo buffer number.')
+    call add(l:L, '  • Nếu tab mới không tạo được, hoặc không mở được file nào, thì báo lỗi và GIỮ tab vừa đóng trong stack để bấm lại; file nào')
+    call add(l:L, '  • Chẩn đoán: `:ClosedInfo` in 2 ngăn xếp (tab/file) + Tab-ID các tab đang mở + restore_log (lịch sử push/pop từng lần) Mỗi lần Ctrl-Shift-T cũng tự báo nó đã khôi phục cái gì, ở tab nào, vị trí nào, rộng bao nhiêu không mở được cũng được nêu tên. Đặt g:tab_restore_debug=1 để in snapshot (index/dir/active/danh sách file) khi restore.')
     call add(l:L, '')
 
     call add(l:L, '▶ SIDE PANEL — WinList (always on) + NERDTree (on demand)')
-    call add(l:L, '  • Độ rộng: WinList `g:winlist_width = 36` (min 15/max 50, luôn')
-    call add(l:L, '     <= nửa màn hình).  `s:ColumnWidth()`: NERDTree MỞ -> cả cột')
-    call add(l:L, '     trái rộng `g:NERDTreeWinSize = 78` (WinList cũng 78 vì chia')
-    call add(l:L, '     chung cột); NERDTree ĐÓNG -> về 36.  Luôn chừa >= 20 cột cho')
-    call add(l:L, '     cửa sổ code nên cửa sổ hẹp sẽ thấy nhỏ hơn 78.')
-    call add(l:L, '  • BỀ NGANG ĐƯỢC GIỮ CỨNG (v7.131): `s:WinListEnforceWidth()` so')
-    call add(l:L, '     `winwidth()` với `s:ColumnWidth()`, lệch là `vertical resize`')
-    call add(l:L, '     lại (bọc `noautocmd` + khoá split widths, không giật). Gọi từ')
-    call add(l:L, '     `WinEnter`/`BufWinEnter`/`TabEnter`/`VimResized` (debounce 40ms)')
-    call add(l:L, '     và từ `CursorHold` (chỉ so sánh, rất rẻ) -> :vsplit, :only, kéo')
-    call add(l:L, '     chuột, đổi tab, bật/tắt NERDTree đều đưa panel về đúng cỡ.')
-    call add(l:L, '     Tắt: `let g:winlist_fix_width = 0`.')
-    call add(l:L, '  • WinList         LUÔN hiển thị ở mọi tab (cột trái, full height)')
-    call add(l:L, '     Dòng tiêu đề `=== Tab N  [x split] ===...` được ĐỆM `=` cho')
-    call add(l:L, '     vừa ĐÚNG bề ngang panel; Tab-ID (trước đây nối sau dấu `§`)')
-    call add(l:L, '     không còn in ra nữa -> không bị wrap thành dòng `====` thừa.')
-    call add(l:L, '     Panel WRAP (`wrap linebreak`): tên test/file dài thì xuống')
-    call add(l:L, '     dòng, không bị cắt cụt ở mép panel.  Dòng active được đệm')
-    call add(l:L, '     space tới textw-1 nên nền xanh phủ kín hàng mà không tràn.')
-    call add(l:L, '  • ĐƯỜNG DẪN dưới mỗi tên file: mặc định RÚT GỌN còn 5 thành phần')
-    call add(l:L, '     cuối (`…/trunk/verification/switch/tests/phase_soc`).')
-    call add(l:L, '     Muốn hiện ĐẦY ĐỦ (file + đường dẫn, `~` thay cho $HOME):')
-    call add(l:L, '       let g:winlist_full_path = 1     (mặc định 0)')
-    call add(l:L, '     Panel wrap nên đường dẫn dài tự xuống dòng, không bị cắt.')
+    call add(l:L, '  • Độ rộng (v7.153): NERDTree | WinList | code là BA CỘT RIÊNG. WinList luôn `g:winlist_width = 36` (15..50, <= nửa màn hình); NERDTree luôn `g:NERDTreeWinSize = 78` (<= columns-20). `s:ColumnWidth()` = cỡ WinList, `s:NERDTreeColumnWidth()` = cỡ NERDTree. `s:WinListEnforceWidth()` CHỈ quản WinList, không bao giờ resize NERDTree -> kéo cột nào cũng không bị giành nhau.')
+    call add(l:L, '  • REFRESH (v7.156): panel CHỈ dựng lại khi con trỏ ở CỬA SỔ CODE — `s:RefreshPanelsSoon()` gọi cả WinList và `:NERDTreeRefreshRoot`, tối đa 1 lần/300ms. Đứng ở panel (đang kéo vạch chia) thì không refresh. Header dài hơn bề ngang được CẮT BỚT, không wrap.')
+    call add(l:L, '  • WinList         LUÔN hiển thị ở mọi tab (cột trái, full height) Dòng tiêu đề `=== Tab N  [x split] ===...` được ĐỆM `=` cho vừa ĐÚNG bề ngang panel; Tab-ID (trước đây nối sau dấu `§`) không còn in ra nữa -> không bị wrap thành dòng `====` thừa. Panel WRAP (`wrap linebreak`): tên test/file dài thì xuống dòng, không bị cắt cụt ở mép panel.  Dòng active được đệm space tới textw-1 nên nền xanh phủ kín hàng mà không tràn.')
+    call add(l:L, '  • ĐƯỜNG DẪN dưới mỗi tên file: mặc định RÚT GỌN còn 5 thành phần cuối (`…/trunk/verification/switch/tests/phase_soc`). Muốn hiện ĐẦY ĐỦ (file + đường dẫn, `~` thay cho $HOME): let g:winlist_full_path = 1     (mặc định 0) Panel wrap nên đường dẫn dài tự xuống dòng, không bị cắt.')
     call add(l:L, '  • `wl`            Bật/tắt WinList (KHÔNG ảnh hưởng NERDTree)')
-    call add(l:L, '  • BUG ĐÃ SỬA (v7.121) - Enter/double-click KHÔNG nhảy:')
-    call add(l:L, '     `WinListJump()` cần `b:winlist_hdr_tids` để biết dòng header')
-    call add(l:L, '     thuộc tab nào, nhưng biến này CHỈ được set trong')
-    call add(l:L, '     `s:WinListRefresh()`; panel thực tế dựng bằng')
-    call add(l:L, '     `WinListRefreshAllTabs()` (đường chạy ở gần như mọi event) ->')
-    call add(l:L, '     `b:winlist_hdr_tids` rỗng -> tab-id = "" -> `real_tab = -1` ->')
-    call add(l:L, '     hàm `echo "tab no longer exists"` rồi return, không nhảy gì.')
-    call add(l:L, '     Vá: set `b:winlist_hdr_tids` ở CẢ HAI đường render + fallback')
-    call add(l:L, '     lấy số tab in trên header (`=== Tab N`) khi map rỗng.')
-    call add(l:L, '  • `Ctrl-B`        Bật/tắt NERDTree. NERDTree mở ra ở NỬA DƯỚI')
-    call add(l:L, '     của cột trái (WinList giữ nửa trên). WinList KHÔNG bị ảnh')
-    call add(l:L, '     hưởng; con trỏ nhảy vào NERDTree, tắt thì trả về cửa sổ code.')
+    call add(l:L, '  • BUG ĐÃ SỬA (v7.121) - Enter/double-click KHÔNG nhảy: `WinListJump()` cần `b:winlist_hdr_tids` để biết dòng header thuộc tab nào, nhưng biến này CHỈ được set trong `s:WinListRefresh()`; panel thực tế dựng bằng `WinListRefreshAllTabs()` (đường chạy ở gần như mọi event) -> `b:winlist_hdr_tids` rỗng -> tab-id = "" -> `real_tab = -1` -> hàm `echo "tab no longer exists"` rồi return, không nhảy gì. Vá: set `b:winlist_hdr_tids` ở CẢ HAI đường render + fallback lấy số tab in trên header (`=== Tab N`) khi map rỗng.')
+    call add(l:L, '  • `Ctrl-B`        Bật/tắt NERDTree. NERDTree mở ra ở NỬA DƯỚI của cột trái (WinList giữ nửa trên). WinList KHÔNG bị ảnh hưởng; con trỏ nhảy vào NERDTree, tắt thì trả về cửa sổ code.')
     call add(l:L, '  • `<leader>W`   Fix/sync WinList panel width')
     call add(l:L, '  • `<leader>wa`  Open panel in ALL tabs')
     call add(l:L, '  • `<leader>wh`  Fix panel heights (50/50 split when NERDTree is up)')
-    call add(l:L, '  • Inside panel: `Enter` / double-click jumps to entry, `q` closes,')
-    call add(l:L, '     `r` refreshes')
-    call add(l:L, '  • DOUBLE-CLICK tự phát hiện, KHÔNG phụ thuộc `<2-LeftMouse>` của Vim:')
-    call add(l:L, '     `<LeftMouse>` map sang chính nó + `s:WinListClick()`; 2 click')
-    call add(l:L, '     cùng dòng trong `g:winlist_dblclick_ms` (mặc định 1200ms, KHÔNG')
-    call add(l:L, '     dùng `&mousetime` -> VNC/NFS chậm vẫn ăn) -> nhảy.')
-    call add(l:L, '     `<2-LeftMouse>` vẫn map tới `WinListMouseJump()`;')
-    call add(l:L, '     `s:WinListJumpEntry()` chặn nhảy 2 lần trong 0.25s. Click vào')
-    call add(l:L, '     DÒNG PATH cũng nhảy (tự lùi lên dòng entry gần nhất ≤ 3 dòng).')
-    call add(l:L, '  • CHUỘT TRONG PANEL: chỉ map `<LeftMouse>` (dời con trỏ + tự phát')
-    call add(l:L, '     hiện double-click) và `<2-LeftMouse>`. KHÔNG map `<LeftDrag>`,')
-    call add(l:L, '     `<LeftRelease>`, `x<LeftMouse>` — chặn sự kiện kéo/nhả chuột')
-    call add(l:L, '     làm GUI kẹt trạng thái "đang kéo" -> treo khi bôi đen. Chống')
-    call add(l:L, '     Select mode bằng option `setlocal selectmode=` (bôi đen vẫn')
-    call add(l:L, '     chạy, chỉ là Visual thường).')
-    call add(l:L, '  • NHẢY TỐI ĐA 1 LẦN ĐỔI TAB: `s:WinListGoWindow()` chỉ thử tab in')
-    call add(l:L, '     trên header, KHÔNG quét mọi tab (mỗi `tabnext` phải vẽ lại cả')
-    call add(l:L, '     tab -> VNC/NFS thành treo vài giây).')
-    call add(l:L, '  • NHẢY ĐÚNG CỬA SỔ SPLIT: `s:WinListWindowInTab()` chọn cửa sổ có')
-    call add(l:L, '     số hiển thị trùng dòng entry (không chỉ "cửa sổ đầu tiên chứa')
-    call add(l:L, '     file"). Ưu tiên tab ghi trên header, rồi mới tab hiện tại.')
-    call add(l:L, '  • CON TRỎ KHÔNG Ở LẠI PANEL: `s:WinListRefocusTick()` (1.5s, đổi')
-    call add(l:L, '     bằng `g:winlist_refocus_ms`) đưa con trỏ về cửa sổ nội dung nếu')
-    call add(l:L, '     bạn chỉ click panel mà không làm gì; `s:WinListReassertTick()`')
-    call add(l:L, '     bám lại buffer đích 4 nhịp (~750ms) sau khi nhảy, và panel của')
-    call add(l:L, '     tab đích bị HOÃN 500ms để không chen ngang lúc nhảy.')
-    call add(l:L, '  • Không nhảy được -> đứng trong panel chạy `:WinListDiag` để xem')
-    call add(l:L, '     mapping có tồn tại không, dòng đang đứng, số click đã đếm.')
-    call add(l:L, '  • NERDTree Enter/double-click opens file as a NEW right split')
-    call add(l:L, '     (panel stays open, stable Tab-ID survives tab drag-reorder)')
-    call add(l:L, '  • NERDTree `T` mở file ở TAB MỚI nhưng đặt ở VỊ TRÍ CUỐI thanh')
-    call add(l:L, '     tab (focus vẫn ở tab đang đứng, như hành vi gốc của T)')
-    call add(l:L, '  • NERDTree dùng phím mặc định: `o` mở/thu node, `O` mở đệ quy,')
-    call add(l:L, '     `x`/`X` đóng, `P` về root (không remap gì thêm)')
-    call add(l:L, '  • Commands: `:WinList` `:WinListClose` `:WinListFix`')
-    call add(l:L, '     `:WinListRefresh` `:WinListAllTabs` `:WinListFixH`')
+    call add(l:L, '  • Inside panel: `Enter` / double-click jumps to entry, `q` closes, `r` refreshes')
+    call add(l:L, '  • DOUBLE-CLICK tự phát hiện, KHÔNG phụ thuộc `<2-LeftMouse>` của Vim: `<LeftMouse>` map sang chính nó + `s:WinListClick()`; 2 click cùng dòng trong `g:winlist_dblclick_ms` (mặc định 1200ms, KHÔNG dùng `&mousetime` -> VNC/NFS chậm vẫn ăn) -> nhảy. `<2-LeftMouse>` vẫn map tới `WinListMouseJump()`; `s:WinListJumpEntry()` chặn nhảy 2 lần trong 0.25s. Click vào DÒNG PATH cũng nhảy (tự lùi lên dòng entry gần nhất ≤ 3 dòng).')
+    call add(l:L, '  • CHUỘT TRONG PANEL: chỉ map `<LeftMouse>` (dời con trỏ + tự phát hiện double-click) và `<2-LeftMouse>`. KHÔNG map `<LeftDrag>`, `<LeftRelease>`, `x<LeftMouse>` — chặn sự kiện kéo/nhả chuột làm GUI kẹt trạng thái "đang kéo" -> treo khi bôi đen. Chống Select mode bằng option `setlocal selectmode=` (bôi đen vẫn chạy, chỉ là Visual thường).')
+    call add(l:L, '  • NHẢY TỐI ĐA 1 LẦN ĐỔI TAB: `s:WinListGoWindow()` chỉ thử tab in trên header, KHÔNG quét mọi tab (mỗi `tabnext` phải vẽ lại cả tab -> VNC/NFS thành treo vài giây).')
+    call add(l:L, '  • NHẢY ĐÚNG CỬA SỔ SPLIT: `s:WinListWindowInTab()` chọn cửa sổ có số hiển thị trùng dòng entry (không chỉ "cửa sổ đầu tiên chứa file"). Ưu tiên tab ghi trên header, rồi mới tab hiện tại.')
+    call add(l:L, '  • CON TRỎ KHÔNG Ở LẠI PANEL: `s:WinListRefocusTick()` (1.5s, đổi bằng `g:winlist_refocus_ms`) đưa con trỏ về cửa sổ nội dung nếu bạn chỉ click panel mà không làm gì; `s:WinListReassertTick()` bám lại buffer đích 4 nhịp (~750ms) sau khi nhảy, và panel của tab đích bị HOÃN 500ms để không chen ngang lúc nhảy.')
+    call add(l:L, '  • Không nhảy được -> đứng trong panel chạy `:WinListDiag` để xem mapping có tồn tại không, dòng đang đứng, số click đã đếm.')
+    call add(l:L, '  • NERDTree Enter/double-click opens file as a NEW right split (panel stays open, stable Tab-ID survives tab drag-reorder)')
+    call add(l:L, '  • NERDTree `T` mở file ở TAB MỚI nhưng đặt ở VỊ TRÍ CUỐI thanh tab (focus vẫn ở tab đang đứng, như hành vi gốc của T)')
+    call add(l:L, '  • NERDTree dùng phím mặc định: `o` mở/thu node, `O` mở đệ quy, `x`/`X` đóng, `P` về root (không remap gì thêm)')
+    call add(l:L, '  • Commands: `:WinList` `:WinListClose` `:WinListFix` `:WinListRefresh` `:WinListAllTabs` `:WinListFixH`')
     call add(l:L, '')
 
     call add(l:L, '▶ NETRW QUICK BROWSE')
-    call add(l:L, '  • `Ctrl-O`  Mở netrw (`:Explore`) ngay trong cửa sổ hiện tại —')
-    call add(l:L, '     KHÔNG ẩn panel, KHÔNG phóng to, layout tab giữ nguyên')
-    call add(l:L, '  • `Ctrl-O` lần 2 (khi đang trong netrw) Quay lại file vừa xem:')
-    call add(l:L, '     đúng buffer cũ -> mở lại theo path nếu buffer bị xoá -> cuối')
-    call add(l:L, '     cùng là alternate buffer. Không còn gì để quay lại thì báo lỗi.')
-    call add(l:L, '  • Chọn file -> file mở ra thay chỗ netrw (browse_split = 0),')
-    call add(l:L, '     panel vẫn nguyên; không có layout nào phải dựng lại')
-    call add(l:L, '  • `:E` giống `:e` — mở file theo đường dẫn (`:E <path>`, `:E!`')
-    call add(l:L, '     như `:e!`). Explorer là `:Explore`, KHÔNG phải `:E`')
+    call add(l:L, '  • `Ctrl-O`  Mở netrw (`:Explore`) ngay trong cửa sổ hiện tại — KHÔNG ẩn panel, KHÔNG phóng to, layout tab giữ nguyên')
+    call add(l:L, '  • `Ctrl-O` lần 2 (khi đang trong netrw) Quay lại file vừa xem: đúng buffer cũ -> mở lại theo path nếu buffer bị xoá -> cuối cùng là alternate buffer. Không còn gì để quay lại thì báo lỗi.')
+    call add(l:L, '  • Chọn file -> file mở ra thay chỗ netrw (browse_split = 0), panel vẫn nguyên; không có layout nào phải dựng lại')
+    call add(l:L, '  • `:E` giống `:e` — mở file theo đường dẫn (`:E <path>`, `:E!` như `:e!`). Explorer là `:Explore`, KHÔNG phải `:E`')
     call add(l:L, '')
 
     call add(l:L, '▶ QUICK REPLACE / DELETE (whole buffer, literal text)')
-    call add(l:L, '  • `:R <old> --- <new>`  Replace ALL literal occurrences of <old>')
-    call add(l:L, '     with <new> (case-sensitive, symbol/space-safe). New text gets')
-    call add(l:L, '     search-highlighted. Clear via `S-l`.')
-    call add(l:L, '  • `:D <text>`           Delete ALL literal occurrences of <text>.')
-    call add(l:L, '     Affected FULL LINES get search-highlighted. Clear via `S-l`.')
+    call add(l:L, '  • `:R <old> --- <new>`  Replace ALL literal occurrences of <old> with <new> (case-sensitive, symbol/space-safe). New text gets search-highlighted. Clear via `S-l`.')
+    call add(l:L, '  • `:D <text>`           Delete ALL literal occurrences of <text>. Affected FULL LINES get search-highlighted. Clear via `S-l`.')
     call add(l:L, '')
 
     call add(l:L, '▶ MARK / BOOKMARK HIGHLIGHT (per-buffer, persistent)')
     call add(l:L, '  • `mh`  (Normal) Toggle highlight mark on word under cursor')
     call add(l:L, '  • `mh`  (Visual) Toggle highlight mark on selection')
-    call add(l:L, '  • `ml`  Clear all marks in current buffer')
-    call add(l:L, '     CHỈ 2 phím này; `m` một mình trả lại lệnh đặt mark gốc của')
-    call add(l:L, '     Vim (`ma`, `mb`, …).')
-    call add(l:L, '     Marks persist across buffer switches, cleaned up on BufWipeout')
-    call add(l:L, '     Selection tối đa 500 dòng; mark lưu theo (dòng,cột) nên khi sửa')
-    call add(l:L, '     file, vị trí không còn hợp lệ sẽ tự bị bỏ (không còn lỗi ở')
-    call add(l:L, '     BufEnter).  `timeoutlen=300` (BASIC SETTINGS) để `mh`/`ml`')
-    call add(l:L, '     phản hồi nhanh.')
+    call add(l:L, '  • `ml`  Clear all marks in current buffer CHỈ 2 phím này; `m` một mình trả lại lệnh đặt mark gốc của Vim (`ma`, `mb`, …). Marks persist across buffer switches, cleaned up on BufWipeout Selection tối đa 500 dòng; mark lưu theo (dòng,cột) nên khi sửa file, vị trí không còn hợp lệ sẽ tự bị bỏ (không còn lỗi ở BufEnter).  `timeoutlen=300` (BASIC SETTINGS) để `mh`/`ml` phản hồi nhanh.')
     call add(l:L, '')
 
     call add(l:L, '▶ DIFF MODE')
@@ -4997,24 +4856,11 @@ function! s:VimrcManualContent() abort
     call add(l:L, '')
 
     call add(l:L, '▶ SESSION — lưu / khôi phục phiên làm việc (tab + split)')
-    call add(l:L, '  • `<F3>`  Hỏi tên rồi lưu: `Enter` = tên mặc định')
-    call add(l:L, '     (session-<ngày giờ>.json), gõ tên = session-<tên>-<ngày')
-    call add(l:L, '     giờ>.json, `Ctrl-C` = huỷ. Tên hiện trong ngoặc [] ở picker.')
-    call add(l:L, '  • Thoát GVim (nút X hay `:q`) KHÔNG hỏi và KHÔNG tự lưu gì —')
-    call add(l:L, '     việc lưu là do anh bấm F3')
+    call add(l:L, '  • `<F3>`  Hỏi tên rồi lưu: `Enter` = tên mặc định (session-<ngày giờ>.json), gõ tên = session-<tên>-<ngày giờ>.json, `Ctrl-C` = huỷ. Tên hiện trong ngoặc [] ở picker.')
+    call add(l:L, '  • Thoát GVim (nút X hay `:q`) KHÔNG hỏi và KHÔNG tự lưu gì — việc lưu là do anh bấm F3')
     call add(l:L, '  • `:SaveSession [tên]`  Lưu tay, có thể kèm tên')
-    call add(l:L, '  • Session lưu trong `~/.gvim_sessions/session-YYYYmmdd-HHMMSS.json`')
-    call add(l:L, '     gồm mọi tab + mọi split: đúng thứ tự, hướng chia, bề rộng,')
-    call add(l:L, '     chiều cao, cửa sổ active. Mỗi cửa sổ lưu FULL PATH của file')
-    call add(l:L, '     (kèm `name` để hiển thị) — WinList không nằm trong bản lưu')
-    call add(l:L, '  • `<F2>`  TOGGLE danh sách session NGAY TRONG CỬA SỔ HIỆN TẠI')
-    call add(l:L, '     (không mở tab mới — thao tác này hay dùng khi vừa mở GVim')
-    call add(l:L, '     trống). Bấm F2 lần nữa để đóng. Tên session = ngày giờ lưu,')
-    call add(l:L, '     kèm danh sách tab/split; `Enter`/double-click khôi phục,')
-    call add(l:L, '     `q` đóng, `r` đọc lại. Chữ trong picker là TIẾNG ANH.')
-    call add(l:L, '     KHÔNG map Ctrl-Shift-O: với chữ cái, Vim bỏ qua Shift khi đi')
-    call add(l:L, '     cùng Ctrl nên <C-S-o> chính là <C-o> (sẽ đè phím Ctrl-O')
-    call add(l:L, '     explorer). Giữ tối đa 20 session.')
+    call add(l:L, '  • Session lưu trong `~/.gvim_sessions/session-YYYYmmdd-HHMMSS.json` gồm mọi tab + mọi split: đúng thứ tự, hướng chia, bề rộng, chiều cao, cửa sổ active. Mỗi cửa sổ lưu FULL PATH của file (kèm `name` để hiển thị) — WinList không nằm trong bản lưu')
+    call add(l:L, '  • `<F2>`  TOGGLE danh sách session NGAY TRONG CỬA SỔ HIỆN TẠI (không mở tab mới — thao tác này hay dùng khi vừa mở GVim trống). Bấm F2 lần nữa để đóng. Tên session = ngày giờ lưu, kèm danh sách tab/split; `Enter`/double-click khôi phục, `q` đóng, `r` đọc lại. Chữ trong picker là TIẾNG ANH. KHÔNG map Ctrl-Shift-O: với chữ cái, Vim bỏ qua Shift khi đi cùng Ctrl nên <C-S-o> chính là <C-o> (sẽ đè phím Ctrl-O explorer). Giữ tối đa 20 session.')
     call add(l:L, '')
 
     call add(l:L, '▶ MISC / FUNCTION KEYS')
@@ -5023,67 +4869,27 @@ function! s:VimrcManualContent() abort
     call add(l:L, '  • `F3`   Save session (asks for a name; Enter = default)')
     call add(l:L, '  • `F5`   Reload current file (:edit!)')
     call add(l:L, '  • `F10`  Toggle GVim menu bar + toolbar')
-    call add(l:L, '  • `F11`  FULL MÀN HÌNH ⇄ cửa sổ 1600x900 ở GIỮA màn hình')
-    call add(l:L, '     Trạng thái lấy THẬT từ X11 (`xprop -id … _NET_WM_STATE`), không')
-    call add(l:L, '     đoán theo biến nhớ: đang KHÔNG full -> bấm F11 là FULL trước;')
-    call add(l:L, '     đang full -> bấm F11 mới thu về 1600x900.')
-    call add(l:L, '     Độ phân giải: `xrandr --current`, không có thì `xdpyinfo`, cuối')
-    call add(l:L, '     cùng 1920x1080 — CACHE lại nên chỉ đọc 1 lần.  Bỏ full + resize')
-    call add(l:L, '     gộp trong MỘT lệnh `wmctrl` (không sleep) nên không bị delay.')
-    call add(l:L, '     Đổi kích thước: `let g:haoz_win_w = 1600`, `g:haoz_win_h = 900`')
+    call add(l:L, '  • `F11`  FULL MÀN HÌNH ⇄ cửa sổ 1600x900 ở GIỮA màn hình Trạng thái lấy THẬT từ X11 (`xprop -id … _NET_WM_STATE`), không đoán theo biến nhớ: đang KHÔNG full -> bấm F11 là FULL trước; đang full -> bấm F11 mới thu về 1600x900. Độ phân giải: `xrandr --current`, không có thì `xdpyinfo`, cuối cùng 1920x1080 — CACHE lại nên chỉ đọc 1 lần.  Bỏ full + resize gộp trong MỘT lệnh `wmctrl` (không sleep) nên không bị delay. Đổi kích thước: `let g:haoz_win_w = 1600`, `g:haoz_win_h = 900`')
     call add(l:L, '  • `F12`  Copy full file path to clipboard')
-    call add(l:L, '  • THANH CUỘN NGANG: `set guioptions+=b` (bottom scrollbar) trong')
-    call add(l:L, '     khối `has(''gui_running'')`; thanh dọc vẫn giữ nguyên. Thanh')
-    call add(l:L, '     ngang chỉ chạy khi buffer `nowrap` và dòng dài hơn cửa sổ.')
-    call add(l:L, '  • `Alt-Z` Toggle line wrap — MẶC ĐỊNH **NOWRAP cho MỌI file**')
-    call add(l:L, '     (`set nowrap`; `linebreak` + `breakindent` + `↪` vẫn giữ, chỉ')
-    call add(l:L, '     hiện khi bạn bật wrap.  *.md cũng nowrap khi mở lần đầu)')
-    call add(l:L, '  • *.md + AUTOREAD: mặc định md (`nowrap`, `shiftwidth=4`) CHỈ đặt')
-    call add(l:L, '     LẦN ĐẦU buffer được nạp (`s:MdBufferDefaults()` + cờ')
-    call add(l:L, '     `b:haoz_md_defaults`). Trước đây autocmd chạy ở mọi')
-    call add(l:L, '     `BufReadPost`/`WinEnter` nên sau mỗi lần file bị ghi lại từ ngoài,')
-    call add(l:L, '     `wrap` bạn tự bật bị đè về 0. Giờ bật wrap là giữ nguyên.')
+    call add(l:L, '  • THANH CUỘN NGANG: `set guioptions+=b` (bottom scrollbar) trong khối `has(''gui_running'')`; thanh dọc vẫn giữ nguyên. Thanh ngang chỉ chạy khi buffer `nowrap` và dòng dài hơn cửa sổ.')
+    call add(l:L, '  • `Alt-Z` Toggle line wrap — MẶC ĐỊNH **NOWRAP cho MỌI file** (`set nowrap`; `linebreak` + `breakindent` + `↪` vẫn giữ, chỉ hiện khi bạn bật wrap.  *.md cũng nowrap khi mở lần đầu)')
+    call add(l:L, '  • *.md + AUTOREAD: mặc định md (`nowrap`, `shiftwidth=4`) CHỈ đặt LẦN ĐẦU buffer được nạp (`s:MdBufferDefaults()` + cờ `b:haoz_md_defaults`). Trước đây autocmd chạy ở mọi `BufReadPost`/`WinEnter` nên sau mỗi lần file bị ghi lại từ ngoài, `wrap` bạn tự bật bị đè về 0. Giờ bật wrap là giữ nguyên.')
     call add(l:L, '')
     call add(l:L, '▶ FONT & TIẾNG VIỆT (GVim)')
-    call add(l:L, '  • Font: `JetBrains Mono` -> `Noto Sans Mono` -> `DejaVu Sans Mono`')
-    call add(l:L, '     (chuỗi dự phòng, khai báo ở .vimrc VÀ .gvimrc; thiếu font đầu')
-    call add(l:L, '     GVim tự lùi font sau — Noto/DejaVu đủ dấu tiếng Việt)')
-    call add(l:L, '  • Đổi cỡ/thứ tự: sửa `guifont=…:h5` (`h6`/`h7` to hơn).')
-    call add(l:L, '     Xem trước bằng hộp thoại: `:set guifont=*`  — OK là GVim in ra')
-    call add(l:L, '     đúng chuỗi `guifont` để copy vào file cấu hình.')
-    call add(l:L, '  • CÀI FONT ĐÓNG GÓI SẴN (~/.vim), chỉ cần 1 trong 2 nguồn:')
-    call add(l:L, '       ~/.vim/fonts/*.ttf   — copy nguyên file nhị phân (bản NL: không ligature)')
-    call add(l:L, '       ~/.vim/fonts.b64     — 1 file TEXT base64 (copy-paste được)')
+    call add(l:L, '  • Font: `JetBrains Mono` -> `Noto Sans Mono` -> `DejaVu Sans Mono` (chuỗi dự phòng, khai báo ở .vimrc VÀ .gvimrc; thiếu font đầu GVim tự lùi font sau — Noto/DejaVu đủ dấu tiếng Việt)')
+    call add(l:L, '  • Đổi cỡ/thứ tự: sửa `guifont=…:h5` (`h6`/`h7` to hơn). Xem trước bằng hộp thoại: `:set guifont=*`  — OK là GVim in ra đúng chuỗi `guifont` để copy vào file cấu hình.')
+    call add(l:L, '  • CÀI FONT ĐÓNG GÓI SẴN (~/.vim), chỉ cần 1 trong 2 nguồn: ~/.vim/fonts/*.ttf   — copy nguyên file nhị phân (bản NL: không ligature) ~/.vim/fonts.b64     — 1 file TEXT base64 (copy-paste được)')
     call add(l:L, '')
-    call add(l:L, '  • CÁCH 1 (KHUYÊN — chỉ mở GVim 1 lần): cài bằng TERMINAL trước,')
-    call add(l:L, '     rồi mới mở GVim:')
-    call add(l:L, '       mkdir -p ~/.local/share/fonts && base64 -d ~/.vim/fonts.b64 |')
-    call add(l:L, '       tar -xz -C ~/.local/share/fonts && fc-cache -f')
-    call add(l:L, '       fc-list | grep -i jetbrains     (thấy 4 dòng là xong)')
-    call add(l:L, '     Mở GVim lần đầu tiên ĐÃ có font, không cần mở lại.')
+    call add(l:L, '  • CÁCH 1 (KHUYÊN — chỉ mở GVim 1 lần): cài bằng TERMINAL trước, rồi mới mở GVim: mkdir -p ~/.local/share/fonts && base64 -d ~/.vim/fonts.b64 | tar -xz -C ~/.local/share/fonts && fc-cache -f fc-list | grep -i jetbrains     (thấy 4 dòng là xong) Mở GVim lần đầu tiên ĐÃ có font, không cần mở lại.')
     call add(l:L, '')
-    call add(l:L, '  • CÁCH 2 (lưới an toàn): quên bước trên thì .gvimrc tự giải nén +')
-    call add(l:L, '     `fc-cache` vào `~/.local/share/fonts/haoz-vim`.  fontconfig chỉ')
-    call add(l:L, '     đọc danh sách font LÚC TIẾN TRÌNH KHỞI ĐỘNG, nên nếu lần đó')
-    call add(l:L, '     chưa nhận font thì mở lại GVim ĐÚNG 1 LẦN nữa (sau đó không')
-    call add(l:L, '     bao giờ lặp lại — điều kiện !isdirectory() chặn).')
-    call add(l:L, '     (Thực tế: .gvimrc cài xong rồi `set guifont` ngay sau, Vim truy')
-    call add(l:L, '     vấn fontconfig tại thời điểm đó nên NHIỀU MÁY có font luôn ở')
-    call add(l:L, '     lần mở đầu; nếu chưa có thì `:set guifont=JetBrains Mono:h5`')
-    call add(l:L, '     lại trong phiên, hoặc mở lại 1 lần.)')
+    call add(l:L, '  • CÁCH 2 (lưới an toàn): quên bước trên thì .gvimrc tự giải nén + `fc-cache` vào `~/.local/share/fonts/haoz-vim`.  fontconfig chỉ đọc danh sách font LÚC TIẾN TRÌNH KHỞI ĐỘNG, nên nếu lần đó chưa nhận font thì mở lại GVim ĐÚNG 1 LẦN nữa (sau đó không bao giờ lặp lại — điều kiện !isdirectory() chặn). (Thực tế: .gvimrc cài xong rồi `set guifont` ngay sau, Vim truy vấn fontconfig tại thời điểm đó nên NHIỀU MÁY có font luôn ở lần mở đầu; nếu chưa có thì `:set guifont=JetBrains Mono:h5` lại trong phiên, hoặc mở lại 1 lần.)')
     call add(l:L, '')
-    call add(l:L, '  • Kiểm tra: `fc-list | grep -i jetbrains`; nếu trống thì GVim vẫn')
-    call add(l:L, '     chạy với Noto/DejaVu (không lỗi).')
-    call add(l:L, '  • Cài bằng gói (không cần copy gì): `sudo apt install')
-    call add(l:L, '     fonts-jetbrains-mono` (hoặc `dnf install jetbrains-mono-fonts`).')
-    call add(l:L, '  • Dấu tiếng Việt bị lệch/rơi (không phải lỗi font): file có thể ở')
-    call add(l:L, '     dạng NFD -> chuẩn hoá NFC bằng python3 + unicodedata.normalize,')
-    call add(l:L, '     đọc/ghi file với encoding utf-8 (hoặc dùng: uconv -x any-nfc).')
+    call add(l:L, '  • Kiểm tra: `fc-list | grep -i jetbrains`; nếu trống thì GVim vẫn chạy với Noto/DejaVu (không lỗi).')
+    call add(l:L, '  • Cài bằng gói (không cần copy gì): `sudo apt install fonts-jetbrains-mono` (hoặc `dnf install jetbrains-mono-fonts`).')
+    call add(l:L, '  • Dấu tiếng Việt bị lệch/rơi (không phải lỗi font): file có thể ở dạng NFD -> chuẩn hoá NFC bằng python3 + unicodedata.normalize, đọc/ghi file với encoding utf-8 (hoặc dùng: uconv -x any-nfc).')
     call add(l:L, '')
     call add(l:L, '▶ TOÀN BỘ PHÍM TẮT (sinh từ `maplist()` của chính file này)')
-    call add(l:L, '  • `:HaozKeys` in lại danh sách này từ mapping ĐANG SỐNG;')
-    call add(l:L, '     phần dưới là bản chép lúc viết tài liệu. `→` = phím gõ ->')
-    call add(l:L, '     hành động; `<Plug>` nội bộ của plugin đã bỏ.')
+    call add(l:L, '  • `:HaozKeys` in lại danh sách này từ mapping ĐANG SỐNG; phần dưới là bản chép lúc viết tài liệu. `→` = phím gõ -> hành động; `<Plug>` nội bộ của plugin đã bỏ.')
     call add(l:L, '')
     call add(l:L, '  ── NORMAL (63 phím) ──')
     call add(l:L, '    <CR>  ->  :call SplitExpandHandleEnter()<CR>')
