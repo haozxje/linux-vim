@@ -53,7 +53,7 @@ Sau đó mở **GVim**. Nếu mở bằng `vim` trong terminal thì `.gvimrc` kh
 | `1..9`, `0` | nhảy thẳng tới tab N (`0` = tab 10) |
 | `Ctrl-Up/Down` | tab trước / tab sau |
 | `Alt-Left/Right` | chuyển giữa các cửa sổ code (bỏ qua panel) |
-| `Enter Enter` | phóng to tạm cửa sổ hiện tại (Enter lần nữa để trả lại) |
+| `Enter Enter` / `Ctrl-Enter` | phóng to tạm cửa sổ hiện tại — các split khác bị **ẩn hẳn** (không để lại dải vài cột); bấm lại để khôi phục |
 | `za` | đóng/mở fold đang đứng |
 | `zo` | mở hết ⇄ gập về mức mặc định |
 | `cc` | bật/tắt comment (Normal: 1 dòng, Visual: vùng chọn) |
@@ -61,10 +61,51 @@ Sau đó mở **GVim**. Nếu mở bằng `vim` trong terminal thì `.gvimrc` kh
 | `mh` / `ml` | đánh dấu (highlight) từ / vùng chọn · xoá hết mark |
 | `dd` / `dm` | chèn câu mẫu (GVim) / mở menu chọn câu |
 | `Ctrl-C` / `Ctrl-V` / `Ctrl-X` | copy / paste / cut qua clipboard hệ thống |
+| `Ctrl-P` | ẩn/hiện **terminal tích hợp** (một shell duy nhất, ngay lập tức) |
 | `F1` | manual đầy đủ |
 | `F11` | full màn hình ⇄ cửa sổ 1600×900 ở giữa |
 | `F12` | copy đường dẫn đầy đủ của file đang mở |
 | `:R a --- b` / `:D x` | thay thế / xoá **toàn bộ** chuỗi trong file |
+
+**Terminal tích hợp — `Ctrl-P` (v7.181)** — **một shell duy nhất** (ẩn/hiện, giữ nguyên history + thư mục):
+`Ctrl-P` mở shell trong split dưới (cao 1/3 màn hình, vào Insert mode ngay);
+bấm lần nữa là **ẨN** — thay buffer rỗng vào cửa sổ đó rồi `:close`, nên job vẫn
+chạy mà không còn cửa sổ nào hiện terminal (trước đây dùng `:hide` nên Vim vẫn
+coi đó là một split, WinList liệt kê `tcsh [+]` và buffer bị `[Modified]`). Bấm
+tiếp là **hiện lại đúng shell đó**, giữ nguyên history, biến môi trường và thư
+mục đang đứng.
+
+`Ctrl-P` có **chống bấm đúp 0,15 s** (`s:term_last_toggle`): nếu phím bị xử lý hai
+lần trong cùng một lần bấm (ẩn rồi mở lại ngay) thì lần thứ hai bị bỏ qua — đây
+là nguyên nhân trước đó thấy 3 cửa sổ. Gỡ rối: `:let g:haoz_term_log = 1` rồi
+xem `~/.haoz_term.log`
+
+Hiện lại terminal: `s:TermWake()` gọi `term_wait()` + `redraw` + `startinsert`.
+Thiếu `term_wait()` thì pty đã có dữ liệu nhưng Vim **không đọc** cho tới khi có
+phím bấm → terminal trông như "đơ" sau lần toggle thứ hai (mode lúc đó là
+Normal, không phải Terminal-Job).
+
+Ẩn xong, con trỏ được đưa về **cửa sổ code** (không để lại ở buffer rỗng vừa tạo
+hay ở panel WinList/NERDTree): ưu tiên buffer đang làm việc
+(`g:winlist_last_active`), nếu không có thì cửa sổ nội dung đầu tiên. (`toggle: wins=… termwin=…`, `-> an: 2 -> 1`, …).
+`Ctrl-P` = ẩn/hiện terminal **ngay lập tức** (không tiền tố, không chờ).
+Terminal cũng hiện trong **WinList** dưới tên `[terminal]` (dòng dưới là
+`(shell)`) — `Enter`/double-click để nhảy vào cửa sổ terminal.
+
+Chuột trong terminal (v7.194): `tnoremap <LeftMouse>` chỉ **thoát
+Terminal-Job** (không replay cú click — replay làm sinh bug cửa sổ terminal bị
+thay bằng buffer rỗng). Vì vậy: bấm 1 lần = ra Terminal-Normal (bấm được sang
+cửa sổ/tab khác ở lần bấm thứ hai), bấm lại vào chính terminal thì autocmd
+`WinEnter` tự đưa về Terminal-Job sau 20 ms — gõ được ngay, không cần `i`.
+Double-click / Ctrl-click bên trong cửa sổ terminal bị map `<Nop>`.
+
+**Độ trễ (v7.177)**: ẩn **7 ms**, hiện lại **16 ms**; lần mở ĐẦU TIÊN ~280 ms là
+thời gian shell khởi động (`.cshrc` của bạn dựng prompt màu rất nặng) — các lần
+sau dùng lại đúng shell đó nên không phải trả giá này. Đã bỏ `redraw` cưỡng bức
+(Vim tự vẽ lại sau mapping; `redraw` tốn thêm 50–100 ms trên VNC) và giảm
+`term_wait` từ 100 ms mặc định xuống 15 ms. Nếu từng bật `:let g:haoz_term_log = 1`
+thì tắt đi — mỗi lần toggle sẽ ghi file `~/.haoz_term.log`. Cần Vim có `+terminal` (`:echo has('terminal')` = 1,
+Vim ≥ 8.0.1795); bản cũ hơn thì chỉ báo lỗi, không treo. Muốn **đóng hẳn** (kill job): `<C-\><C-N>` rồi `:bwipeout!`, hoặc gõ `exit` trong shell.
 
 ### 2.1 Toàn bộ phím tắt (sinh từ `maplist()` của `.vimrc`)
 
@@ -212,6 +253,11 @@ Bỏ các `<Plug>` nội bộ của plugin. In lại danh sách đang sống b�
 
 ## 4. Tab & cửa sổ
 
+**Phóng to split (v7.185)** — `Ctrl-Enter` (hoặc `Enter` hai lần) ẩn **toàn bộ**
+cửa sổ nội dung khác bằng `:hide` (buffer vẫn loaded), thay vì `vertical resize 1`
+— cách cũ để lại một dải vài cột bên phải vì cột số dòng + signcolumn vẫn chiếm
+chỗ. Bấm lại để khôi phục: các cửa sổ được mở lại và `wincmd =` cân bằng.
+
 | Phím | Việc |
 |---|---|
 | `Ctrl-\` | chia dọc, focus cửa sổ mới |
@@ -233,7 +279,7 @@ Bỏ các `<Plug>` nội bộ của plugin. In lại danh sách đang sống b�
 
 | Phím | Việc |
 |---|---|
-| `wl` | bật/tắt WinList |
+| `wl` | bật/tắt WinList — **tắt là tắt luôn mọi tính năng** (tab mới không tự mở, không refresh), dùng khi đưa config cho người không cần panel |
 | `Ctrl-B` | bật/tắt NERDTree |
 | `Enter` / double-click (trong panel) | mở file / nhảy tới entry (**click đơn chỉ dời con trỏ**) |
 | `q` / `r` | đóng panel / refresh |
@@ -276,6 +322,18 @@ chen vào lúc bạn đang chỉnh layout.
 50) + `SyncNERDTreeWidth()` (NERDTree = `g:NERDTreeWinSize`, 78). Nên: kéo vạch
 chia thoải mái khi còn ở panel, bấm sang code là layout tự về chuẩn. Header dài hơn bề ngang panel được **cắt
 bớt** thay vì xuống dòng (trước đây kéo panel hẹp là header wrap thành 2 dòng).
+
+**Công tắc tổng `g:winlist_enabled` (v7.171)** — `wl` vừa ẩn/hiện panel vừa bật/tắt
+toàn bộ tính năng WinList:
+
+- `wl` khi panel đang mở → ẩn panel **và** `g:winlist_enabled = 0`: tab mới
+  **không** tự dựng panel, mọi `WinListRefresh*` bỏ qua ngay từ đầu (không tốn
+  gì), double-click/`Enter` không còn gì để bấm. Trạng thái này là để đưa config
+  cho người **không dùng panel**.
+- `wl` lần nữa (hoặc `:WinList`) → mở panel **và** `g:winlist_enabled = 1`: mọi
+  tab mới lại có panel như mặc định.
+- Mặc định lúc khởi động: `g:winlist_enabled = 1`, `g:winlist_always = 1` → tab
+  nào cũng có panel.
 
 Lệnh: `:WinList`, `:WinListClose`, `:WinListFix`, `:WinListRefresh`, `:WinListAllTabs`, `:WinListFixH`.
 
@@ -338,7 +396,7 @@ Không nhảy được thì đứng trong panel chạy `:WinListDiag` — in ra 
 ## 9. Statusline
 
 ```
-~/.vimrc                                    [CL12:TL431][4sp][md][V7.157]
+~/.vimrc                                    [CL12:TL431][4sp][md][V7.194]
 ```
 
 | Khối | Nghĩa |
