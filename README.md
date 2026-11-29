@@ -252,10 +252,19 @@ Bỏ các `<Plug>` nội bộ của plugin. In lại danh sách đang sống b�
 
 ## 4. Tab & cửa sổ
 
-**Phóng to split (v7.185)** — `Ctrl-Enter` (hoặc `Enter` hai lần) ẩn **toàn bộ**
-cửa sổ nội dung khác bằng `:hide` (buffer vẫn loaded), thay vì `vertical resize 1`
-— cách cũ để lại một dải vài cột bên phải vì cột số dòng + signcolumn vẫn chiếm
-chỗ. Bấm lại để khôi phục: các cửa sổ được mở lại và `wincmd =` cân bằng.
+**Phóng to split (v7.204)** — `Ctrl-Enter` hoặc `Enter` hai lần: **ẩn các cửa sổ
+nội dung khác** bằng `:hide` (buffer vẫn loaded) → cửa sổ đang xem chiếm hết phần
+bên phải, **panel WinList/NERDTree vẫn hiện**, **tab hiện tại giữ nguyên**. Bấm
+lại (hoặc `Enter` khi đang phóng to) để khôi phục: mở lại từng buffer một lần
+(chống trùng — trước đây sinh 5 split cùng một file) rồi `wincmd =`.
+
+Chỉ có 1 cửa sổ code thì `Ctrl-Enter` không làm gì (không còn gì để ẩn) — panel
+không bị ẩn (đó là bug của bản 7.203).
+
+Sửa 3 lỗi của các bản trước: `vertical resize 1` để lại dải vài cột bên phải;
+`:hide` tính sai số hiệu cửa sổ sau mỗi lần đóng nên cửa sổ đang xem bị thay bằng
+buffer rỗng; `:tab split` lại tạo tab mới (mất tab của bạn); `Enter` hai lần gọi
+`Restore` thay vì phóng to nên không bao giờ phóng to được.
 
 | Phím | Việc |
 |---|---|
@@ -395,7 +404,7 @@ Không nhảy được thì đứng trong panel chạy `:WinListDiag` — in ra 
 ## 9. Statusline
 
 ```
-~/.vimrc                                    [CL12:TL431][4sp][md][V7.196]
+~/.vimrc                                    [CL12:TL431][4sp][md][V7.211]
 ```
 
 | Khối | Nghĩa |
