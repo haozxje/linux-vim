@@ -92,12 +92,11 @@ hay ở panel WinList/NERDTree): ưu tiên buffer đang làm việc
 Terminal cũng hiện trong **WinList** dưới tên `[terminal]` (dòng dưới là
 `(shell)`) — `Enter`/double-click để nhảy vào cửa sổ terminal.
 
-Chuột trong terminal (v7.194): `tnoremap <LeftMouse>` chỉ **thoát
-Terminal-Job** (không replay cú click — replay làm sinh bug cửa sổ terminal bị
-thay bằng buffer rỗng). Vì vậy: bấm 1 lần = ra Terminal-Normal (bấm được sang
-cửa sổ/tab khác ở lần bấm thứ hai), bấm lại vào chính terminal thì autocmd
-`WinEnter` tự đưa về Terminal-Job sau 20 ms — gõ được ngay, không cần `i`.
-Double-click / Ctrl-click bên trong cửa sổ terminal bị map `<Nop>`.
+Chuột trong terminal (v7.196): **không map gì cả** — Vim tự xử lý. Bấm **một
+lần** là chuyển ngay sang cửa sổ/tab khác; bấm vào chính cửa sổ terminal thì
+autocmd `WinEnter` tự đưa về Terminal-Job sau 20 ms (gõ được ngay, không cần
+`i`). Các mapping chuột trước đây (`<LeftMouse>` → thoát Job, `<LeftRelease>`/
+`<LeftDrag>` → `<Nop>`) đã bị bỏ vì chúng nuốt cú bấm đầu tiên.
 
 **Độ trễ (v7.177)**: ẩn **7 ms**, hiện lại **16 ms**; lần mở ĐẦU TIÊN ~280 ms là
 thời gian shell khởi động (`.cshrc` của bạn dựng prompt màu rất nặng) — các lần
@@ -396,7 +395,7 @@ Không nhảy được thì đứng trong panel chạy `:WinListDiag` — in ra 
 ## 9. Statusline
 
 ```
-~/.vimrc                                    [CL12:TL431][4sp][md][V7.194]
+~/.vimrc                                    [CL12:TL431][4sp][md][V7.196]
 ```
 
 | Khối | Nghĩa |
