@@ -1,6 +1,6 @@
 " ╔══════════════════════════════════════════════════════════════════════════╗
 " ║  Author   : haozxje                                                      ║
-" ║  Version  : 7.196                                                        ║
+" ║  Version  : 7.211                                                        ║
 " ║  Modified : 2026-11-19                                                   ║
 " ║  Desc     : Personal GVIM configuration — themes, keymaps, WinList       ║
 " ║             (always-on) + on-demand NERDTree, statusline with            ║
@@ -3280,7 +3280,6 @@ function! SplitExpandCurrentWin() abort
     if l:wl_wnr != -1
         let l:avail_width -= winwidth(l:wl_wnr) + 1
     endif
-
     for l:i in range(1, l:total)
         if WinListIsNERDTree(winbufnr(l:i))
             let l:avail_width -= winwidth(l:i) + 1
@@ -3291,35 +3290,13 @@ function! SplitExpandCurrentWin() abort
     for l:i in range(1, l:total)
         let l:bn = winbufnr(l:i)
         if !WinListIsSpecial(l:bn) && !WinListIsNERDTree(l:bn)
-            silent! call add(l:normal_wins, l:i)
+            call add(l:normal_wins, l:i)
         endif
     endfor
 
-    if len(l:normal_wins) <= 1 | return | endif
-
-    " ẨN HẲN các cửa sổ nội dung khác (buffer vẫn loaded). Trước đây chỉ
-    " `vertical resize 1` nên cột số dòng + signcolumn vẫn chiếm vài cột ->
-    " phóng to xong vẫn thấy một dải của split khác bên phải.
-    let l:cur_buf = bufnr('%')
-    let g:splitexpand_hidden = []
-    for l:i in reverse(copy(l:normal_wins))
-        let l:bn = winbufnr(l:i)
-        if l:bn == l:cur_buf
-            continue
-        endif
-        let l:w = bufwinnr(l:bn)
-        if l:w != -1
-            execute 'noautocmd ' . l:w . 'wincmd w'
-            call add(g:splitexpand_hidden, l:bn)
-            silent! hide
-        endif
-    endfor
-    let l:w = bufwinnr(l:cur_buf)
-    if l:w != -1
-        execute 'noautocmd ' . l:w . 'wincmd w'
+    if len(l:normal_wins) <= 1
+        return
     endif
-    let l:cur = winnr()
-    let g:splitexpand_active = 1
 
     if l:wl_wnr != -1
         call setwinvar(l:wl_wnr, '&winfixwidth', 1)
@@ -3332,50 +3309,65 @@ function! SplitExpandCurrentWin() abort
 
     let l:min_w  = 1
     let l:main_w = l:avail_width - (len(l:normal_wins) - 1) * (l:min_w + 1)
-    if l:main_w < 1 | let l:main_w = 1 | endif
+    if l:main_w < 1
+        let l:main_w = 1
+    endif
 
+    " Nhớ option hiển thị của các cửa sổ bị co để khôi phục khi Enter-Enter
+    let g:splitexpand_saved = {}
+
+    " Thu các cửa sổ KHÁC về 1 cột TRƯỚC, rồi mới giãn cửa sổ hiện tại —
+    " làm ngược lại thì mỗi lệnh `vertical resize` sau đó lại chia bớt phần
+    " vừa giãn cho các cửa sổ còn lại.
+    let g:splitexpand_saved = {}
     for l:i in l:normal_wins
-        call setwinvar(l:i, '&winfixwidth', 0)
         if l:i == l:cur
-            execute l:i . 'wincmd w'
-            execute 'vertical resize ' . l:main_w
-        else
-            execute l:i . 'wincmd w'
-            execute 'vertical resize ' . l:min_w
+            continue
         endif
+        call setwinvar(l:i, '&winfixwidth', 0)
+        execute 'noautocmd ' . l:i . 'wincmd w'
+        let l:bn = bufnr('%')
+        let g:splitexpand_saved[l:bn] = [
+            \ getwinvar(l:i, '&number'),
+            \ getwinvar(l:i, '&relativenumber'),
+            \ getwinvar(l:i, '&signcolumn'),
+            \ getwinvar(l:i, '&foldcolumn'),
+            \ ]
+        setlocal nonumber norelativenumber signcolumn=no foldcolumn=0
+        execute 'vertical resize ' . l:min_w
     endfor
+    if l:cur >= 1 && l:cur <= winnr('$')
+        call setwinvar(l:cur, '&winfixwidth', 0)
+        execute 'noautocmd ' . l:cur . 'wincmd w'
+        execute 'vertical resize ' . l:main_w
+    endif
 
-    execute l:cur . 'wincmd w'
+    execute 'noautocmd ' . l:cur . 'wincmd w'
     let g:splitexpand_active = 1
 endfunction
 
 function! SplitExpandRestore() abort
-    " mở lại các cửa sổ đã bị ẩn khi phóng to
-    if exists('g:splitexpand_hidden')
-        for l:bn in g:splitexpand_hidden
-            if bufexists(l:bn) && bufwinnr(l:bn) == -1
-                execute 'botright split'
-                execute 'buffer ' . l:bn
-            endif
-        endfor
-        let g:splitexpand_hidden = []
-    endif
-
     let l:total  = winnr('$')
     let l:cur    = winnr()
     let l:wl_wnr = bufwinnr(WinListBufName())
 
-    let l:normal_wins = []
     for l:i in range(1, l:total)
-        let l:bn = winbufnr(l:i)
-        if !WinListIsSpecial(l:bn) && !WinListIsNERDTree(l:bn)
-            silent! call add(l:normal_wins, l:i)
-        endif
-    endfor
-
-    for l:i in l:normal_wins
         call setwinvar(l:i, '&winfixwidth', 0)
     endfor
+
+    " trả lại number / relativenumber / signcolumn / foldcolumn đã tắt khi co
+    for l:bn in keys(get(g:, 'splitexpand_saved', {}))
+        let l:o = g:splitexpand_saved[l:bn]
+        let l:w = bufwinnr(str2nr(l:bn))
+        if l:w == -1
+            continue
+        endif
+        call setwinvar(l:w, '&number', l:o[0])
+        call setwinvar(l:w, '&relativenumber', l:o[1])
+        call setwinvar(l:w, '&signcolumn', l:o[2])
+        call setwinvar(l:w, '&foldcolumn', l:o[3])
+    endfor
+    let g:splitexpand_saved = {}
 
     if l:wl_wnr != -1
         execute 'noautocmd ' . l:wl_wnr . 'wincmd w'
@@ -3383,8 +3375,8 @@ function! SplitExpandRestore() abort
         call setwinvar(l:wl_wnr, '&winfixwidth', 1)
     endif
 
-    execute l:cur . 'wincmd w'
-    execute 'wincmd ='
+    execute 'noautocmd ' . l:cur . 'wincmd w'
+    silent! execute 'wincmd ='
 
     if l:wl_wnr != -1
         silent! call WinListFixWidth()
@@ -3394,13 +3386,26 @@ function! SplitExpandRestore() abort
 endfunction
 
 function! SplitExpandHandleEnter() abort
+    " Đang phóng to -> Enter là thu về NGAY
+    if g:splitexpand_active
+        let g:splitexpand_pending = 0
+        if g:splitexpand_timer != 0
+            silent! call timer_stop(g:splitexpand_timer)
+            let g:splitexpand_timer = 0
+        endif
+        silent! call SplitExpandRestore()
+        return
+    endif
+
     if g:splitexpand_pending
+        " Enter lần 2 trong 350ms -> PHÓNG TO (trước đây gọi Restore nên không
+        " bao giờ phóng to được, chỉ phá trạng thái)
         if g:splitexpand_timer != 0
             silent! call timer_stop(g:splitexpand_timer)
             let g:splitexpand_timer = 0
         endif
         let g:splitexpand_pending = 0
-        silent! call SplitExpandRestore()
+        silent! call SplitExpandCurrentWin()
     else
         let g:splitexpand_pending = 1
         let g:splitexpand_timer   = timer_start(350, {-> s:SplitExpandTimeout()})
@@ -3415,6 +3420,7 @@ endfunction
 function! SplitExpandCtrlEnter() abort
     if g:splitexpand_active
         silent! call SplitExpandRestore()
+        return
     endif
     if g:splitexpand_timer != 0
         silent! call timer_stop(g:splitexpand_timer)
@@ -3439,7 +3445,8 @@ endfunction
 
 augroup SplitExpandReset
     autocmd!
-    autocmd WinEnter    * if g:splitexpand_active | call s:SplitExpandCheckStillValid() | endif
+    " (bỏ hook cũ: với cách `tab split` thì tab phóng to chỉ có 1 cửa sổ, hook
+    " đó sẽ tự tắt cờ ngay -> bấm Ctrl-Enter lần 2 lại mở thêm tab mới)
     autocmd BufWinLeave * let g:splitexpand_active = 0
 augroup END
 
