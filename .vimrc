@@ -1,6 +1,6 @@
 " ╔══════════════════════════════════════════════════════════════════════════╗
 " ║  Author   : haozxje                                                      ║
-" ║  Version  : 7.213                                                        ║
+" ║  Version  : 7.214                                                        ║
 " ║  Modified : 2026-11-19                                                   ║
 " ║  Desc     : Personal GVIM configuration — themes, keymaps, WinList       ║
 " ║             (always-on) + on-demand NERDTree, statusline with            ║
@@ -3385,27 +3385,30 @@ function! SplitExpandRestore() abort
     let g:splitexpand_active = 0
 endfunction
 
-function! SplitExpandHandleEnter() abort
-    " Đang phóng to -> Enter là thu về NGAY
+" CĂN ĐỀU: `wincmd =` cho các cửa sổ, rồi trả panel về đúng bề ngang cố định
+" (WinList = s:PanelWidth(), NERDTree = s:NERDTreeColumnWidth()). Đang phóng to
+" (Ctrl-Enter) thì đây cũng là đường thu về.
+function! SplitExpandEqualize() abort
     if g:splitexpand_active
-        let g:splitexpand_pending = 0
-        if g:splitexpand_timer != 0
-            silent! call timer_stop(g:splitexpand_timer)
-            let g:splitexpand_timer = 0
-        endif
         silent! call SplitExpandRestore()
         return
     endif
+    silent! execute 'wincmd ='
+    silent! call WinListFixWidth()
+    silent! call SyncNERDTreeWidth()
+endfunction
 
+" Enter-Enter (350ms) = CĂN ĐỀU các cửa sổ. Phóng to là việc của Ctrl-Enter —
+" bản trước cho Enter-Enter gọi SplitExpandCurrentWin() nên nó phóng to thay vì
+" căn đều.
+function! SplitExpandHandleEnter() abort
     if g:splitexpand_pending
-        " Enter lần 2 trong 350ms -> PHÓNG TO (trước đây gọi Restore nên không
-        " bao giờ phóng to được, chỉ phá trạng thái)
         if g:splitexpand_timer != 0
             silent! call timer_stop(g:splitexpand_timer)
             let g:splitexpand_timer = 0
         endif
         let g:splitexpand_pending = 0
-        silent! call SplitExpandCurrentWin()
+        silent! call SplitExpandEqualize()
     else
         let g:splitexpand_pending = 1
         let g:splitexpand_timer   = timer_start(350, {-> s:SplitExpandTimeout()})
@@ -4972,8 +4975,8 @@ function! s:VimrcManualContent() abort
 
     call add(l:L, '▶ SPLIT / WINDOW MANAGEMENT')
     call add(l:L, '  • `Ctrl-\`     Vertical split + focus new window')
-    call add(l:L, '  • `Enter Enter` (double-tap) Temporarily maximize current split width (others collapse to 1 col); Enter again restores layout')
-    call add(l:L, '  • `Ctrl-Enter` Force-expand current window immediately')
+    call add(l:L, '  • `Enter Enter` (double-tap trong 350ms) CĂN ĐỀU các cửa sổ: `wincmd =` rồi trả WinList về `s:PanelWidth()`, NERDTree về `s:NERDTreeColumnWidth()`. KHÔNG phóng to (việc đó của `Ctrl-Enter`). Đang phóng to mà bấm Enter-Enter thì nó thu về cho đều.')
+    call add(l:L, '  • `Ctrl-Enter` Phóng to cửa sổ hiện tại (thu các cửa sổ code khác về 1 cột, panel giữ nguyên bề ngang); bấm lần nữa khi đang phóng to = thu về + `wincmd =`')
     call add(l:L, '  • `Ctrl-W`     Close window — đẩy vào stack: file + TAB (Tab-ID) + vị trí cửa sổ trong tab + bề rộng của nó')
     call add(l:L, '  • `Ctrl-Shift-T` Mỗi lần bấm khôi phục ĐÚNG MỘT thứ, giống restore tab của browser: ưu tiên TAB vừa đóng (đúng vị trí, đúng các cửa sổ con: hướng chia + bề rộng/chiều cao + cửa sổ active); hết tab thì đến CỬA SỔ vừa đóng bằng Ctrl-W (stack, max 20) — về ĐÚNG TAB cũ và ĐÚNG VỊ TRÍ (cửa sổ nội dung thứ N), đúng bề rộng.  Tab chứa cửa sổ đó đã đóng hẳn thì DỰNG LẠI TAB đó ở vị trí cũ, chỉ với cửa sổ đang khôi phục; các cửa sổ khác của tab đó (nếu có) đến ở những lần bấm sau, vào đúng tab đó nhờ g:last_restored_tab.')
     call add(l:L, '  • Đóng 1 split rồi mở split khác ĐÚNG CHỖ ĐÓ rồi đóng: entry của split mới GHI ĐÈ split cũ (cùng tabidx + cùng ord), nên chỉ restore đúng 1 lần cho vị trí đó, không dồn thành 2 lần bấm.')
