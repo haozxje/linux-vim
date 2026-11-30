@@ -10,8 +10,8 @@
 
 if has('gui_running')
     autocmd GUIEnter * silent! call system("wmctrl -ir " . v:windowid . " -b add,maximized_vert,maximized_horz")
-    silent! let &guifont     = 'JetBrains Mono NL,JetBrains Mono,Noto Sans Mono,DejaVu Sans Mono:h5'
-    silent! let &guifontwide = 'JetBrains Mono NL,JetBrains Mono,Noto Sans Mono,DejaVu Sans Mono:h5'
+    silent! let &guifont     = 'JetBrains Mono NL:h5'
+    silent! let &guifontwide = 'JetBrains Mono NL:h5'
 endif
 
 let g:haoz_win_w = get(g:, 'haoz_win_w', 1600)
