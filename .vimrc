@@ -1,6 +1,6 @@
 " ╔══════════════════════════════════════════════════════════════════════════╗
 " ║  Author   : haozxje                                                      ║
-" ║  Version  : 7.224                                                        ║
+" ║  Version  : 7.226                                                        ║
 " ║  Modified : 2026-11-30                                                   ║
 " ║  Desc     : Personal GVIM configuration — themes, keymaps, WinList       ║
 " ║             (always-on) + on-demand NERDTree, statusline with            ║
@@ -578,13 +578,26 @@ function! GuiTabLabel() abort
     if s:tablabel_dirty
         call s:RebuildTabLabels()
     endif
-    return get(s:tablabel_cache, v:lnum, '')
+    " TAB ĐANG ĐỨNG: luôn tính lại ngay tại đây, không trả cache.
+    " Lý do (v7.226): `:write` chạy BÊN TRONG autocmd (autosave ở InsertLeave,
+    " BufLeave, TabLeave…) nên Vim CHẶN `BufWritePost` (autocmd không có cờ
+    " `nested`) -> cache vẫn giữ `[M]` dù file đã ghi xong, cho tới sự kiện
+    " tab/buffer kế tiếp. Tính lại MỘT tab là rẻ, và `v:lnum` chính là tab đang
+    " được vẽ nên nhãn tab hiện tại không bao giờ lệch với đĩa.
+    if v:lnum < 1 || v:lnum > tabpagenr('$')
+        return get(s:tablabel_cache, v:lnum, '')
+    endif
+    let s:tablabel_cache[v:lnum] = s:BuildTabLabel(v:lnum)
+    return s:tablabel_cache[v:lnum]
 endfunction
 
 augroup haoz_tablabel
     autocmd!
     autocmd VimEnter,TabEnter,TabNew,TabClosed,WinEnter,BufEnter,BufAdd,BufDelete,BufWipeout,BufWritePost,BufFilePost,SessionLoadPost * call s:TabLabelDirty()
-    autocmd TextChanged,InsertLeave,BufWritePost * call s:UpdateCurrentTabLabel()
+    " TextChangedI: đang gõ trong Insert thì `[M]` trên TAB LABEL cũng phải hiện
+    " ngay, không đợi tới `InsertLeave` (trước đây tab chậm hơn WinList).
+    autocmd TextChanged,TextChangedI,InsertLeave,BufWritePost *
+        \ call s:UpdateCurrentTabLabel()
 augroup END
 
 function! s:FileChangedGuard() abort
@@ -1212,6 +1225,7 @@ endfunction
 function! s:AutoSaveWrite(nr) abort
     if a:nr == bufnr('%')
         silent! write
+        silent! call s:TabLabelDirty()
         return
     endif
 
@@ -1222,6 +1236,7 @@ function! s:AutoSaveWrite(nr) abort
         if l:w != -1
             execute 'noautocmd ' . l:w . 'wincmd w'
             silent! write
+            silent! call s:TabLabelDirty()
             return
         endif
 
@@ -1234,6 +1249,7 @@ function! s:AutoSaveWrite(nr) abort
             if l:w != -1
                 execute 'noautocmd ' . l:w . 'wincmd w'
                 silent! write
+                silent! call s:TabLabelDirty()
                 break
             endif
         endfor
@@ -5232,8 +5248,9 @@ endfunction
 " và mapping `<Plug>` nội bộ của plugin.
 function! s:MappingLines() abort
     let l:out = []
-    let l:names = {'n': 'NORMAL', 'x': 'VISUAL', 's': 'SELECT',
-        \ 'o': 'OPERATOR-PENDING', 'i': 'INSERT', 'c': 'CMD-LINE', 't': 'TERMINAL'}
+    let l:names = {'n': 'NORMAL', 'v': 'VISUAL / SELECT', 'x': 'VISUAL',
+        \ 's': 'SELECT', 'o': 'OPERATOR-PENDING', 'i': 'INSERT',
+        \ 'l': 'LANG-ARG', 'c': 'CMD-LINE', 't': 'TERMINAL'}
 
     if exists('*maplist')
         let l:rows = []
@@ -5246,7 +5263,7 @@ function! s:MappingLines() abort
                 \ substitute(l:m.rhs, '<SNR>\d\+_', '', 'g')])
         endfor
 
-        for l:mode in ['n', 'x', 's', 'o', 'i', 'c', 't']
+        for l:mode in ['n', 'v', 'x', 's', 'o', 'i', 'l', 'c', 't']
             let l:sel = filter(copy(l:rows), 'v:val[0] ==# l:mode')
             if empty(l:sel) | continue | endif
             call add(l:out, '  ── ' . get(l:names, l:mode, l:mode)
@@ -5291,6 +5308,8 @@ function! s:VimrcManualContent() abort
     call add(l:L, '▶ TAB LABEL & WINDOW TITLE')
     call add(l:L, '  • Cả hai luôn hiện tên FILE THẬT, kể cả khi focus đang ở panel WinList/NERDTree — không còn hiện "__WindowList__"')
     call add(l:L, '  • Tab label: `GuiTabLabel()` → tên file + [M] + [RO] CÓ CACHE: chỉ dựng lại khi có sự kiện tab/buffer/window; gõ phím chỉ cập nhật tab hiện tại.  (Trước: tính lại MỌI tab ở mỗi lần redraw -> mở nhiều tab là lag.)')
+    call add(l:L, '  • `[M]` TRÊN TAB HIỆN NGAY KHI ĐANG INSERT (v7.225): `s:UpdateCurrentTabLabel()` chạy ở `TextChanged` **và `TextChangedI`** + `InsertLeave` + `BufWritePost` -> vừa gõ ký tự đầu là tab có `[M]`, không đợi thoát Insert, và **nhanh hơn** panel (panel gộp 250ms). Chỉ tính lại ĐÚNG tab đang đứng nên không tốn gì.')
+    call add(l:L, '  • BẪY `autocmd` KHÔNG `nested` (v7.226): `:write` của autosave chạy BÊN TRONG autocmd (`InsertLeave`, `BufLeave`, `TabLeave`…) nên Vim **CHẶN `BufWritePost`** -> cache nhãn tab vẫn giữ `[M]` dù file đã ghi xong (panel thì đúng vì đọc trạng thái sống), cho tới sự kiện tab/buffer kế tiếp. Vá 2 lớp: (1) `GuiTabLabel()` **luôn tính lại tab đang vẽ** (`v:lnum`), không trả cache; (2) sau mỗi `silent! write` trong `s:AutoSaveWrite()` gọi `s:TabLabelDirty()` để các tab KHÁC cũng được dựng lại ở lần redraw sau. Đừng "sửa" bằng cách thêm cờ `nested` cho autocmd autosave — dễ thành vòng lặp.')
     call add(l:L, '  • Window title: `GuiTitle()` qua `titlestring`, dạng `<thư mục> — <file> [M] [RO] (tab/tổng) — GVIM`')
     call add(l:L, '  • Cả hai dùng chung `s:IsPanelBuf()` để bỏ qua buffer panel')
     call add(l:L, '')
