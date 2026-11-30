@@ -53,7 +53,8 @@ Sau đó mở **GVim**. Nếu mở bằng `vim` trong terminal thì `.gvimrc` kh
 | `1..9`, `0` | nhảy thẳng tới tab N (`0` = tab 10) |
 | `Ctrl-Up/Down` | tab trước / tab sau |
 | `Alt-Left/Right` | chuyển giữa các cửa sổ code (bỏ qua panel) |
-| `Enter Enter` / `Ctrl-Enter` | phóng to tạm cửa sổ hiện tại — các split khác bị **ẩn hẳn** (không để lại dải vài cột); bấm lại để khôi phục |
+| `Ctrl-Enter` | **chỉ phóng to** cửa sổ hiện tại (các split khác thu về 1 cột, panel WinList/NERDTree vẫn hiện, không ẩn tab) |
+| `Enter Enter` | **chỉ căn đều** các cửa sổ (`wincmd =`), panel về đúng cỡ; đang phóng to thì đây là đường thu về |
 | `za` | đóng/mở fold đang đứng |
 | `zo` | mở hết ⇄ gập về mức mặc định |
 | `cc` | bật/tắt comment (Normal: 1 dòng, Visual: vùng chọn) |
@@ -252,11 +253,11 @@ Bỏ các `<Plug>` nội bộ của plugin. In lại danh sách đang sống b�
 
 ## 4. Tab & cửa sổ
 
-**Phóng to split (v7.214)** — việc phóng to là của **`Ctrl-Enter`**, còn **`Enter` hai lần** chỉ để **căn đều** các cửa sổ. Hai việc tách hẳn ra.
+**Phóng to & căn đều (v7.222)** — hai việc tách hẳn, không việc nào làm thay việc kia.
 
-`Ctrl-Enter`: thu các cửa sổ code khác về 1 cột (đồng thời tắt `number`/`relativenumber`/`signcolumn`/`foldcolumn` của chúng để không còn dải số dòng thừa) → cửa sổ đang xem chiếm hết phần bên phải, **panel WinList/NERDTree vẫn hiện, giữ nguyên bề ngang**, **không tạo tab mới, không ẩn tab nào**. Bấm lần nữa khi đang phóng to = thu về: trả lại các option đã tắt, `wincmd =`, WinList về `s:PanelWidth()`.
+`Ctrl-Enter` = **CHỈ phóng to**: thu các cửa sổ code khác về 1 cột (đồng thời tắt `number`/`relativenumber`/`signcolumn`/`foldcolumn` của chúng để không còn dải số dòng thừa) → cửa sổ đang xem chiếm hết phần bên phải, panel WinList/NERDTree vẫn hiện và giữ nguyên bề ngang, không tạo tab mới, không ẩn tab nào. Bấm lại **vẫn phóng to**, không thu về.
 
-`Enter Enter` (2 lần trong 350 ms): chỉ `wincmd =` rồi trả WinList/NERDTree về đúng bề ngang cấu hình. Đang phóng to mà bấm `Enter Enter` thì nó thu về cho đều (gọi `SplitExpandRestore()`).
+`Enter` hai lần trong 350 ms = **CHỈ căn đều**: `wincmd =` rồi trả WinList về `s:PanelWidth()`, NERDTree về `s:NERDTreeColumnWidth()` — không phóng to. Nếu đang phóng to thì Enter-Enter là đường thu về: trả lại các option đã tắt rồi `wincmd =`.
 
 Chỉ có 1 cửa sổ code thì `Ctrl-Enter` không làm gì (không còn gì để thu) — panel không bị ẩn.
 
@@ -265,8 +266,8 @@ Chỉ có 1 cửa sổ code thì `Ctrl-Enter` không làm gì (không còn gì �
 | `Ctrl-\` | chia dọc, focus cửa sổ mới |
 | `Ctrl-W` | đóng cửa sổ → đẩy vào stack (nhớ file + tab + vị trí + bề rộng) |
 | `Ctrl-Shift-T` | mỗi lần bấm khôi phục **đúng một** thứ, theo đúng thứ tự đã đóng (LIFO thật): cái nào đóng sau cùng thì trả lại trước, không phân biệt tab hay cửa sổ; tab về lại đúng vị trí cũ giữa các tab, cửa sổ về đúng chỗ và đúng bề rộng |
-| `Enter Enter` | **căn đều** các cửa sổ (`wincmd =`), panel về đúng cỡ — không phóng to |
-| `Ctrl-Enter` | phóng to cửa sổ hiện tại / bấm lần nữa để thu về |
+| `Ctrl-Enter` | chỉ phóng to cửa sổ hiện tại |
+| `Enter Enter` | chỉ căn đều các cửa sổ (`wincmd =`) |
 | `1..9,0` / `Ctrl-Up/Down` | chuyển tab |
 
 `:ClosedInfo` in ra 2 ngăn xếp (tab / file) + danh sách Tab-ID để chẩn đoán.
@@ -288,6 +289,8 @@ Chỉ có 1 cửa sổ code thì `Ctrl-Enter` không làm gì (không còn gì �
 | `<leader>W` | đồng bộ lại bề rộng panel |
 | `<leader>wa` | mở panel ở mọi tab |
 | `<leader>wh` | chia lại chiều cao panel (50/50 khi có NERDTree) |
+
+**Cập nhật trạng thái tức thì (v7.221)**: `TextChanged`, `TextChangedI` và `InsertLeave` gọi `s:WinListStatusSoon()` — hẹn 120 ms rồi chạy `WinListRefreshStatus()`, đường này **chỉ dựng lại nội dung** panel (không sửa bề ngang, không refresh NERDTree, không đổi cửa sổ hiện tại) nên dấu `[+]`, cờ `[M]` trên tab, số split và dòng active hiện ra ngay sau khi sửa. Đang Insert/Replace/Visual thì hoãn tới `InsertLeave`. Nội dung không đổi thì bỏ qua hẳn (so với `b:winlist_rendered`) — không nháy panel.
 
 **Nhảy file: đúng SPLIT, và con trỏ không nằm lại panel (v7.141)**
 
@@ -398,7 +401,7 @@ Không nhảy được thì đứng trong panel chạy `:WinListDiag` — in ra 
 ## 9. Statusline
 
 ```
-~/.vimrc                                    [CL12:TL431][4sp][md][V7.219]
+~/.vimrc                                    [CL12:TL431][4sp][md][V7.223]
 ```
 
 | Khối | Nghĩa |
@@ -443,6 +446,8 @@ Chẩn đoán khi nghi ngờ: `:HaozIndent` — in số dòng thụt TAB / space
 \* `g:autosave_enable = 0` tắt hẳn auto-save; `g:autosave_delay` là số ms chờ sau thay đổi cuối (mặc định `1000`; đặt `0` cũng tắt). Tắt rồi thì chỉ ghi khi bạn tự `:w`.
 
 **Chế độ diff (`:diffsplit`, `gdiff`, `vim -d`)**: bạn sửa bên trái rồi nhảy sang bên phải/cửa sổ khác — file vẫn được ghi ngay, **không cần focus lại tab đã sửa**. Lý do: mọi event rời (`BufLeave`, `WinLeave`, `TabLeave`, `BufWinLeave`) đều truyền buffer vừa rời vào `s:AutoSaveNow(<abuf>)`, và timer có fallback `s:AutoSaveWrite()`: nếu buffer đó không còn là buffer hiện tại thì nó tự `noautocmd` nhảy sang cửa sổ/tab đang hiển thị buffer (kể cả tab khác), ghi, rồi trả lại đúng tab/cửa sổ cũ.
+
+**`df` ghi luôn file đích (v7.223)**: `:diffput` sửa buffer **bên kia** nên Vim không phát event nào cho buffer đó (`TextChanged` chỉ bắn cho buffer hiện tại) → autosave không thấy, trước đây phải click sang cửa sổ đích mới lưu. Giờ `df` gọi `DiffPutAndSave()`: chạy `dp` rồi sau 20 ms ghi mọi buffer đang modified bằng `s:AutoSaveWrite()`. `df`/`dn`/`db` là mapping `<expr>` — ngoài diff chúng chạy đúng lệnh gốc nên `dfa`, `dn`… vẫn bình thường.
 
 **Tương thích Vim**: danh sách event đó được đăng ký bằng vòng lặp + `exists('##Event')`, nên Vim cũ thiếu `InsertLeavePre` (chỉ có từ Vim 8.2) **không** báo `E216` và **không** bị cắt phần còn lại của `.vimrc`. Trên Vim 9.1 mọi event đều có → ghi sớm nhất có thể.
 
