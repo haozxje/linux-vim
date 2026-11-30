@@ -398,7 +398,7 @@ Không nhảy được thì đứng trong panel chạy `:WinListDiag` — in ra 
 ## 9. Statusline
 
 ```
-~/.vimrc                                    [CL12:TL431][4sp][md][V7.215]
+~/.vimrc                                    [CL12:TL431][4sp][md][V7.219]
 ```
 
 | Khối | Nghĩa |
@@ -424,18 +424,19 @@ Nền đổi theo mode: `#001933` (Normal), cam `#661900` (Insert), xanh lá `#0
 | **Auto-format markdown** | **tắt** | bật: `let g:md_autoformat = 1` |
 | `autoread` của Vim | **tắt** | (để tránh reload liên tục trên NFS) |
 
-**Đo bề rộng thụt (v7.215)** — `s:HaozAutoIndent()` (đặt `tabstop`/`shiftwidth` thật) và `s:DetectIndent()` (số hiện trên statusline `[Nsp]`) nay gọi **chung một hàm** `s:DetectIndentInfo()`, nên hai nơi không thể lệch nhau:
+**Đo bề rộng thụt (v7.219)** — `.editorconfig` → auto-detect (thiên về **space**) → mặc định 4 space khi không đo được gì. `s:HaozAutoIndent()` (đặt `tabstop`/`shiftwidth` thật) và `s:DetectIndent()` (statusline `[Nsp]`) gọi **chung một hàm** `s:DetectIndentInfo()`.
 
-1. Với mỗi cặp dòng liên tiếp có thụt **tăng**, ghi nhận delta (2–8).
-2. Bề rộng = delta **xuất hiện nhiều nhất**; hoà thì lấy số nhỏ.
-3. Dòng trống **không** cắt mạch so sánh — note `.md` của bạn có dòng trống sau mỗi dòng nội dung, trước đây chính chỗ này làm mất hết delta nên rơi về 2.
-4. **Không có delta nào** (file ngắn, mới 1–2 dòng thụt) → lấy bề rộng thụt **nhỏ nhất** đang thấy. Trước đây autoindent bỏ qua file có dưới 4 dòng thụt nên buffer giữ `tabstop=4` trong khi statusline vẫn báo `[2sp]` — đúng kiểu "file 2 space mà tính ra khác".
-5. File chỉ được coi là thụt **TAB** khi TAB chiếm **≥ 60%** số dòng có thụt. Trước đây chỉ cần `tabs > spaces`, nên file thụt space mà lẫn một dòng dán kèm TAB bị đổi thành `noexpandtab` + `tabstop=2` → cả file hiện như "tab 2 cột" và indentLine (`┆`) vẽ vạch sai.
-6. `[mix]` chỉ hiện khi **cả hai** kiểu đều ≥ 25% số dòng có thụt (trước là 10%).
+1. **`.editorconfig` thắng tất cả**: tìm ngược lên từ thư mục file tới `/`, ghép các section khớp tên file (section sau đè section trước), đọc `indent_style`, `indent_size`, `tab_width`. `indent_size = tab` thì dùng `tab_width`.
+2. **Thiên về SPACE**: TAB chỉ được chọn khi số dòng thụt TAB **≥ 2 lần** số dòng thụt space (`g:haoz_indent_tab_ratio`, đặt `1` để quay lại "đa số đơn thuần"). File 50/50 hay 70/30 TAB đều ra space.
+3. **Quét trải đều cả file**, tối đa `g:haoz_autoindent_maxlines` dòng (mặc định **5000**); file dài hơn thì lấy mẫu bước nhảy `stride`.
+4. Với mỗi cặp dòng liên tiếp có thụt **tăng**, ghi nhận delta (2–8); bề rộng = delta **xuất hiện nhiều nhất**; hoà thì lấy số nhỏ. Dòng trống **không** cắt mạch so sánh.
+5. **Không có delta nào** → **GCD** của mọi bề rộng thụt (quy tắc cổ điển của Vim), không dùng "bề rộng nhỏ nhất".
+6. **File không có dòng nào thụt** → dùng `g:haoz_indent_default` = **`'4sp'`** (thói quen của bạn).
+7. File **trộn** hai kiểu vẫn áp theo đa số; statusline thêm dấu `*` (`[2sp*]`, `[4tb*]`).
 
-Trước đây statusline lấy **GCD** của mọi độ thụt: file thụt 4 mà có một dòng 6 (hoặc 2) thì GCD = 2 → báo `[2sp]` trong khi indent thật là 4.
+Ép cứng mọi file: `let g:haoz_indent_force = '4sp'` (mặc định rỗng = không ép). Ép tay một buffer: `:IndentSet 4sp` (không gõ gì cũng là 4sp), `:IndentSet 2sp`, `:IndentSet 4tb`.
 
-Chẩn đoán khi nghi ngờ: `:HaozIndent` — in số dòng thụt TAB / space, kết quả bộ dò (`kind`, `unit`) và các option buffer đang dùng (`expandtab tabstop shiftwidth softtabstop`, `b:haoz_indent_*`).
+Chẩn đoán khi nghi ngờ: `:HaozIndent` — in số dòng thụt TAB / space, kết quả bộ dò (`kind`, `unit`, `mixed`), `.editorconfig` đọc được, và các option buffer đang dùng (`expandtab tabstop shiftwidth softtabstop`, `b:haoz_indent_*`).
 
 **File `.md` và autoread (v7.125)**: mặc định của md (`nowrap`, `shiftwidth=4`) chỉ được đặt **lần đầu** buffer được nạp (`s:MdBufferDefaults()` + cờ `b:haoz_md_defaults`). Trước đây autocmd chạy ở **mọi** `BufReadPost`/`WinEnter` nên sau mỗi lần file bị ghi lại từ ngoài (Claude sửa file chẳng hạn), `wrap` bạn tự bật bị đè về 0. Giờ bật wrap là giữ nguyên qua reload.
 
