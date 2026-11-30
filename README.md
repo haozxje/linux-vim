@@ -107,11 +107,13 @@ sau dùng lại đúng shell đó nên không phải trả giá này. Đã bỏ 
 thì tắt đi — mỗi lần toggle sẽ ghi file `~/.haoz_term.log`. Cần Vim có `+terminal` (`:echo has('terminal')` = 1,
 Vim ≥ 8.0.1795); bản cũ hơn thì chỉ báo lỗi, không treo. Muốn **đóng hẳn** (kill job): `<C-\><C-N>` rồi `:bwipeout!`, hoặc gõ `exit` trong shell.
 
-### 2.1 Toàn bộ phím tắt (sinh từ `maplist()` của `.vimrc`)
+### 2.1 Toàn bộ phím tắt — sinh từ `maplist()` của chính config
 
-Bỏ các `<Plug>` nội bộ của plugin. In lại danh sách đang sống bằng `:HaozKeys`.
+Danh sách dưới đây **sinh tự động từ mapping đang sống** (v7.224, 2026-11-30): bỏ mapping `<buffer>` của panel / cửa sổ F1 / terminal và `<Plug>` nội bộ của plugin. Trong GVim, **`F1`** (mục `▶ TOÀN BỘ PHÍM TẮT`) và **`:HaozKeys`** in lại y nguyên danh sách này — sửa phím trong `.vimrc` thì hai chỗ đó tự đúng, không phải chép tay. Bảng ở đây chỉ để đọc offline.
 
-#### NORMAL (63 phím)
+Tổng **118 mapping**: NORMAL 69 · VISUAL / SELECT 22 · INSERT 17 · CMD-LINE 1 · TERMINAL 9.
+
+#### NORMAL (69 phím)
 
 | Phím | Việc |
 |---|---|
@@ -128,17 +130,17 @@ Bỏ các `<Plug>` nội bộ của plugin. In lại danh sách đang sống b�
 | `9` | `:call GoToTab(9)<CR>` |
 | `L` | `:nohlsearch<CR>` |
 | `N` | `Nzz` |
-| `R` | `R<C-r>=<SID>feedPopup()<CR>` |
 | `V` | `<C-v>` |
 | `\wh` | `:call WinListFixPanelHeights()<CR>` |
 | `\wa` | `:call WinListOpenInAllTabs()<CR>` |
 | `\W` | `:call WinListFixWidth()<CR>` |
 | `\w` | `:call WinListToggle()<CR>` |
-| `a` | `a<C-r>=<SID>feedPopup()<CR>` |
 | `ch` | `:call ToggleHaozCommentAtBeginning()<CR>` |
 | `cc` | `:call ToggleCommentLine()<CR>` |
+| `db` | `&diff ? '[c' : 'db'` |
+| `dn` | `&diff ? ']c' : 'dn'` |
+| `df` | `&diff ? ':<C-U>call DiffPutAndSave()<CR>' : 'df'` |
 | `hh` | `:call ToggleCommentSyntaxHaoz()<CR>` |
-| `i` | `i<C-r>=<SID>feedPopup()<CR>` |
 | `ml` | `:call ClearAllMarks()<CR>` |
 | `mh` | `:call ToggleMarkWord()<CR>` |
 | `n` | `nzz` |
@@ -146,8 +148,12 @@ Bỏ các `<Plug>` nội bộ của plugin. In lại danh sách đang sống b�
 | `wl` | `:call WinListToggle()<CR>` |
 | `x` | `<Nop>` |
 | `<F1>` | `:call ToggleVimrcManual()<CR>` |
+| `<C-P>` | `:call HaozTermToggle()<CR>` |
 | `<C-S-T>` | `:call ReopenLastClosed()<CR>` |
+| `<C-W>` | `:call SmartClose()<CR>` |
+| `<C-O>` | `:call SmartCtrlO()<CR>` |
 | `<C-CR>` | `:call SplitExpandCtrlEnter()<CR>` |
+| `<C-B>` | `:call NERDTreePanelToggle()<CR>` |
 | `<F10>` | `:call ToggleGvimMenuToolbar()<CR>` |
 | `<Del>` | `<Nop>` |
 | `<M-z>` | `:set wrap!<CR>` |
@@ -178,8 +184,10 @@ Bỏ các `<Plug>` nội bộ của plugin. In lại danh sách đang sống b�
 | `<C-A>` | `ggVG` |
 | `<F12>` | `:call CopyFullPath()<CR>` |
 | `<F5>` | `:edit!<CR>` |
+| `<C-Bslash>` | `:vs<CR><C-w>w` |
+| `<C-N>` | `:tabnew<CR>` |
 
-#### VISUAL (22 phím)
+#### VISUAL / SELECT (22 phím)
 
 | Phím | Việc |
 |---|---|
@@ -234,6 +242,20 @@ Bỏ các `<Plug>` nội bộ của plugin. In lại danh sách đang sống b�
 |---|---|
 | `<C-V>` | `<C-r>+` |
 
+#### TERMINAL (9 phím)
+
+| Phím | Việc |
+|---|---|
+| `<C-T>` | `<C-\><C-n>:tabnew<CR>` |
+| `<C-PageUp>` | `<C-\><C-n>:tabprevious<CR>` |
+| `<C-PageDown>` | `<C-\><C-n>:tabnext<CR>` |
+| `<C-W>` | `<C-\><C-n><C-w>` |
+| `<M-Right>` | `<C-\><C-n>:call WinListNavRight()<CR>` |
+| `<M-Left>` | `<C-\><C-n>:call WinListNavLeft()<CR>` |
+| `<C-Up>` | `<C-\><C-n>:tabprevious<CR>` |
+| `<C-Down>` | `<C-\><C-n>:tabnext<CR>` |
+| `<C-P>` | `<C-\><C-n>:call HaozTermToggle()<CR>` |
+
 ---
 
 ## 3. Điều hướng
@@ -272,11 +294,20 @@ Chỉ có 1 cửa sổ code thì `Ctrl-Enter` không làm gì (không còn gì �
 
 `:ClosedInfo` in ra 2 ngăn xếp (tab / file) + danh sách Tab-ID để chẩn đoán.
 
+**Nhãn tab có `[M]` NGAY KHI ĐANG INSERT (v7.225)** — nhãn tab (`guitablabel` → `GuiTabLabel()`) dùng cache `s:tablabel_cache`; trước đây cache chỉ được làm mới bởi `TextChanged` (Normal), `InsertLeave`, `BufWritePost` nên **đang gõ trong Insert thì tab chưa có `[M]`** (chậm hơn cả panel WinList). Giờ `s:UpdateCurrentTabLabel()` chạy thêm ở **`TextChangedI`**: vừa gõ ký tự đầu là nhãn tab đổi, và vì chỉ tính lại **đúng tab đang đứng** nên gần như không tốn gì. Panel WinList vẫn gộp theo `g:winlist_patch_insert_ms` (250 ms) nên hai chỗ không còn lệch nhau lâu.
+
+**`[M]` còn sót sau khi thoát Insert (v7.226)** — bẫy của Vim: **autocmd mặc định KHÔNG `nested`**, nên `:write` chạy bên trong autocmd (autosave ở `InsertLeave`, `BufLeave`, `TabLeave`, `FocusLost`…) **bị chặn `BufWritePost`**. Hệ quả: panel WinList đúng (nó đọc trạng thái sống) nhưng nhãn tab vẫn `[M]` dù file đã ghi xong, cho tới sự kiện tab/buffer kế tiếp. Vá 2 lớp:
+
+- `GuiTabLabel()` **luôn tính lại tab đang vẽ** (`v:lnum`) thay vì trả cache — nhãn tab hiện tại không bao giờ lệch với đĩa; tính lại một tab là rẻ.
+- Sau mỗi `silent! write` trong `s:AutoSaveWrite()` gọi `s:TabLabelDirty()` → các tab **khác** cũng được dựng lại ở lần redraw sau.
+
+Đừng "sửa" bằng cách thêm cờ `nested` cho autocmd autosave — dễ thành vòng lặp.
+
 ---
 
 ## 5. Panel trái — WinList + NERDTree
 
-- **WinList** luôn hiện ở cột trái, liệt kê **mọi tab** và các file trong tab đó (dấu `>` = cửa sổ đang active), có kích thước mặc định **36 cột**.
+- **WinList** luôn hiện ở cột trái, liệt kê **mọi tab** và các file trong tab đó (dấu `>` = cửa sổ đang active), có kích thước mặc định **50 cột** (`g:winlist_width`, 15–60).
 - **NERDTree** mở ở nửa dưới cột trái; khi NERDTree mở, cả cột rộng **78 cột** (chừa ≥ 20 cột cho cửa sổ code).
 - Dưới mỗi tên file có dòng **đường dẫn**. Mặc định rút gọn còn 5 thành phần cuối (`…/trunk/verification/switch/tests/phase_soc`). Muốn hiện **đầy đủ** (cả tên file, `~` thay cho `$HOME`): `let g:winlist_full_path = 1` (mặc định `0`). Panel có wrap nên đường dẫn dài tự xuống dòng, không bị cắt.
 
@@ -290,7 +321,18 @@ Chỉ có 1 cửa sổ code thì `Ctrl-Enter` không làm gì (không còn gì �
 | `<leader>wa` | mở panel ở mọi tab |
 | `<leader>wh` | chia lại chiều cao panel (50/50 khi có NERDTree) |
 
-**Cập nhật trạng thái tức thì (v7.221)**: `TextChanged`, `TextChangedI` và `InsertLeave` gọi `s:WinListStatusSoon()` — hẹn 120 ms rồi chạy `WinListRefreshStatus()`, đường này **chỉ dựng lại nội dung** panel (không sửa bề ngang, không refresh NERDTree, không đổi cửa sổ hiện tại) nên dấu `[+]`, cờ `[M]` trên tab, số split và dòng active hiện ra ngay sau khi sửa. Đang Insert/Replace/Visual thì hoãn tới `InsertLeave`. Nội dung không đổi thì bỏ qua hẳn (so với `b:winlist_rendered`) — không nháy panel.
+**Cập nhật trạng thái tức thì (v7.221)**: `TextChanged`, `TextChangedI` và `InsertLeave` gọi `s:WinListStatusSoon()` — hẹn 120 ms rồi chạy `WinListRefreshStatus()`, đường này **chỉ dựng lại nội dung** panel (không sửa bề ngang, không refresh NERDTree, không đổi cửa sổ hiện tại) nên dấu `[+]`, cờ `[M]` trên tab, số split và dòng active hiện ra ngay sau khi sửa. Nội dung không đổi thì bỏ qua hẳn (so với `b:winlist_rendered`) — không nháy panel.
+
+**Dấu `[+]` hiện NGAY KHI ĐANG INSERT (v7.224)** — trước đây đang Insert/Replace thì phải hoãn tới `InsertLeave` mới thấy `[+]`, vì đường refresh thường phải `wincmd` sang panel rồi quay lại (làm vậy giữa phiên gõ là mất chữ). Giờ: `TextChangedI` → `s:WinListPatchInInsert()`, hẹn `g:winlist_patch_insert_ms` (**mặc định 250 ms**, dài hơn 120 ms vì đường này dựng lại cả danh sách) rồi ghi **thẳng vào buffer panel** bằng `setbufline()`:
+
+- **không** `wincmd`, không đổi buffer hiện tại, con trỏ không nhảy, không phá phiên gõ;
+- chỉ ghi **những dòng thật sự khác** và **chỉ khi số dòng panel không đổi** (mở/đóng buffer thì để đường refresh đầy đủ lo);
+- không đụng bề ngang panel, không refresh NERDTree;
+- Visual/Select vẫn hoãn tới `InsertLeave`; **Vim < 8.1** (không có `setbufline()`) giữ hành vi cũ — không lỗi.
+
+Tắt: `let g:winlist_patch_insert = 0`. Đổi nhịp: `let g:winlist_patch_insert_ms = 400`.
+
+Nhãn tab (`[M]`) thì **không phải chờ** 250 ms đó: nó cập nhật ngay ở `TextChangedI` (xem §4).
 
 **Nhảy file: đúng SPLIT, và con trỏ không nằm lại panel (v7.141)**
 
@@ -401,7 +443,7 @@ Không nhảy được thì đứng trong panel chạy `:WinListDiag` — in ra 
 ## 9. Statusline
 
 ```
-~/.vimrc                                    [CL12:TL431][4sp][md][V7.223]
+~/.vimrc                                    [CL12:TL431][4sp][md][V7.226]
 ```
 
 | Khối | Nghĩa |
@@ -422,7 +464,7 @@ Nền đổi theo mode: `#001933` (Normal), cam `#661900` (Insert), xanh lá `#0
 | Tính năng | Mặc định | Tắt bằng |
 |---|---|---|
 | **Auto-save** (ghi sau **1 s** ngừng sửa ở Normal; **nhấn `Esc` thoát Insert là ghi ngay** (`InsertLeavePre`), rời buffer / rời cửa sổ / rời tab / mất focus / thoát Vim cũng ghi **ngay** — kể cả khi đang `diffsplit`/`gdiff`; trong lúc đang gõ ở Insert thì **chưa** ghi) | bật | `let g:autosave_enable = 0`* |
-| **Auto-detect indent** kiểu VSCode (quét ≤ 400 dòng, đặt `shiftwidth`/`expandtab` theo file) | bật | `let g:haoz_autoindent = 0` |
+| **Auto-detect indent** kiểu VSCode (quét ≤ 5000 dòng — `g:haoz_autoindent_maxlines`, đặt `shiftwidth`/`expandtab` theo file) | bật | `let g:haoz_autoindent = 0` |
 | **Tự nạp lại file** khi file bị ghi từ ngoài (chỉ khi buffer không có sửa chưa ghi) | bật | `let g:haoz_checktime_safe = 0` |
 | **Auto-format markdown** | **tắt** | bật: `let g:md_autoformat = 1` |
 | `autoread` của Vim | **tắt** | (để tránh reload liên tục trên NFS) |
@@ -489,7 +531,8 @@ Kiểm tra bằng mắt:
 | Dấu tiếng Việt bị rơi/lệch | file ở dạng **NFD** → chuẩn hoá NFC (`python3` + `unicodedata.normalize`), không phải lỗi font |
 | File tự reload, mất dòng đang sửa | đã tắt `autoread`; file có sửa chưa ghi sẽ **không** bị nạp đè (dùng `:e!` nếu muốn nạp đè) |
 | `F11` không làm gì | thiếu `wmctrl` (và `xrandr`/`xprop` để căn giữa) |
-| Panel trái hẹp quá / rộng quá | `let g:winlist_width = 36` (15–50) · NERDTree: `let g:NERDTreeWinSize = 78` |
+| Panel trái hẹp quá / rộng quá | `let g:winlist_width = 50` (15–60) · NERDTree: `let g:NERDTreeWinSize = 78` |
+| Đang gõ ở Insert mà tên file trong WinList **chưa** có `[+]` | đó là thiết kế cũ; bản này có (`s:WinListPatchInInsert()`, 250 ms). Nếu vẫn chậm: kiểm tra Vim ≥ 8.1 (`:echo exists('*setbufline')`) và `:echo g:winlist_patch_insert` (phải khác 0) |
 | Muốn xem Vim đang nạp những file nào | `:scriptnames` |
 
 ---
@@ -498,6 +541,9 @@ Kiểm tra bằng mắt:
 
 ```vim
 let g:winlist_width      = 50     " bề ngang panel WinList
+let g:winlist_status_ms  = 120    " trễ cập nhật trạng thái panel (Normal)
+let g:winlist_patch_insert_ms = 250  " trễ cập nhật [+] KHI ĐANG INSERT
+let g:winlist_patch_insert = 0    " tắt hẳn đường cập nhật [+] trong Insert
 let g:NERDTreeWinSize    = 78     " bề ngang cột trái khi NERDTree mở
 let g:haoz_win_w         = 1600   " kích thước khi bấm F11 (thu nhỏ)
 let g:haoz_win_h         = 900
@@ -515,7 +561,7 @@ let g:md_fenced_languages = [...] " ngôn ngữ được tô trong fence
 ## 14. Cấu trúc repo
 
 ```
-.vimrc                 cấu hình chính (không comment — manual nằm ở F1)
+.vimrc                 cấu hình chính (có comment tiếng Việt; manual đầy đủ ở F1)
 .gvimrc                phần GVim-only (disable phím nguy hiểm, dd/dm)
 .vim/plugin/           NERDTree, indentLine, sleuth, bookmark, verilog_systemverilog…
 .vim/colors/haoz.vim   colorscheme
@@ -529,8 +575,9 @@ let g:md_fenced_languages = [...] " ngôn ngữ được tô trong fence
 
 ## 15. Ghi chú khi sửa cấu hình
 
-- `.vimrc` **không dùng comment**; giải thích được đưa vào **manual F1** (hàm cuối file, các dòng `call add(l:L, …)`).
+- `.vimrc` có comment tiếng Việt ngay tại chỗ; giải thích dài vẫn nên đưa vào **manual F1** (hàm `s:VimrcManualContent()`, các dòng `call add(l:L, …)`).
 - Mỗi lần sửa phải **bump `Version`** trong header box (statusline đọc từ đó) và cập nhật mục tương ứng trong F1.
+- **Danh sách phím trong F1 KHÔNG chép tay**: `s:MappingLines()` sinh từ `maplist()` lúc mở F1 (`:HaozKeys` dùng chung hàm này), nên không phải sửa gì khi thêm/đổi mapping. Bảng ở §2.1 của README là bản chép để đọc offline — lệch thì lấy F1 làm chuẩn.
 - Khung header phải rộng đúng **78 ký tự**.
 - File trong `.vim/` dùng **LF**; `.vimrc`/`.gvimrc` có thể CRLF.
 
