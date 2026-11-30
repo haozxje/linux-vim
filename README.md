@@ -252,27 +252,21 @@ Bỏ các `<Plug>` nội bộ của plugin. In lại danh sách đang sống b�
 
 ## 4. Tab & cửa sổ
 
-**Phóng to split (v7.204)** — `Ctrl-Enter` hoặc `Enter` hai lần: **ẩn các cửa sổ
-nội dung khác** bằng `:hide` (buffer vẫn loaded) → cửa sổ đang xem chiếm hết phần
-bên phải, **panel WinList/NERDTree vẫn hiện**, **tab hiện tại giữ nguyên**. Bấm
-lại (hoặc `Enter` khi đang phóng to) để khôi phục: mở lại từng buffer một lần
-(chống trùng — trước đây sinh 5 split cùng một file) rồi `wincmd =`.
+**Phóng to split (v7.214)** — việc phóng to là của **`Ctrl-Enter`**, còn **`Enter` hai lần** chỉ để **căn đều** các cửa sổ. Hai việc tách hẳn ra.
 
-Chỉ có 1 cửa sổ code thì `Ctrl-Enter` không làm gì (không còn gì để ẩn) — panel
-không bị ẩn (đó là bug của bản 7.203).
+`Ctrl-Enter`: thu các cửa sổ code khác về 1 cột (đồng thời tắt `number`/`relativenumber`/`signcolumn`/`foldcolumn` của chúng để không còn dải số dòng thừa) → cửa sổ đang xem chiếm hết phần bên phải, **panel WinList/NERDTree vẫn hiện, giữ nguyên bề ngang**, **không tạo tab mới, không ẩn tab nào**. Bấm lần nữa khi đang phóng to = thu về: trả lại các option đã tắt, `wincmd =`, WinList về `s:PanelWidth()`.
 
-Sửa 3 lỗi của các bản trước: `vertical resize 1` để lại dải vài cột bên phải;
-`:hide` tính sai số hiệu cửa sổ sau mỗi lần đóng nên cửa sổ đang xem bị thay bằng
-buffer rỗng; `:tab split` lại tạo tab mới (mất tab của bạn); `Enter` hai lần gọi
-`Restore` thay vì phóng to nên không bao giờ phóng to được.
+`Enter Enter` (2 lần trong 350 ms): chỉ `wincmd =` rồi trả WinList/NERDTree về đúng bề ngang cấu hình. Đang phóng to mà bấm `Enter Enter` thì nó thu về cho đều (gọi `SplitExpandRestore()`).
+
+Chỉ có 1 cửa sổ code thì `Ctrl-Enter` không làm gì (không còn gì để thu) — panel không bị ẩn.
 
 | Phím | Việc |
 |---|---|
 | `Ctrl-\` | chia dọc, focus cửa sổ mới |
 | `Ctrl-W` | đóng cửa sổ → đẩy vào stack (nhớ file + tab + vị trí + bề rộng) |
 | `Ctrl-Shift-T` | mỗi lần bấm khôi phục **đúng một** thứ, theo đúng thứ tự đã đóng (LIFO thật): cái nào đóng sau cùng thì trả lại trước, không phân biệt tab hay cửa sổ; tab về lại đúng vị trí cũ giữa các tab, cửa sổ về đúng chỗ và đúng bề rộng |
-| `Enter Enter` | phóng to tạm thời cửa sổ hiện tại |
-| `Ctrl-Enter` | phóng to ngay lập tức |
+| `Enter Enter` | **căn đều** các cửa sổ (`wincmd =`), panel về đúng cỡ — không phóng to |
+| `Ctrl-Enter` | phóng to cửa sổ hiện tại / bấm lần nữa để thu về |
 | `1..9,0` / `Ctrl-Up/Down` | chuyển tab |
 
 `:ClosedInfo` in ra 2 ngăn xếp (tab / file) + danh sách Tab-ID để chẩn đoán.
@@ -404,7 +398,7 @@ Không nhảy được thì đứng trong panel chạy `:WinListDiag` — in ra 
 ## 9. Statusline
 
 ```
-~/.vimrc                                    [CL12:TL431][4sp][md][V7.213]
+~/.vimrc                                    [CL12:TL431][4sp][md][V7.214]
 ```
 
 | Khối | Nghĩa |
