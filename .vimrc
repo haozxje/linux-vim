@@ -1,6 +1,6 @@
 " ╔══════════════════════════════════════════════════════════════════════════╗
 " ║  Author   : haozxje                                                      ║
-" ║  Version  : 7.219                                                        ║
+" ║  Version  : 7.223                                                        ║
 " ║  Modified : 2026-11-19                                                   ║
 " ║  Desc     : Personal GVIM configuration — themes, keymaps, WinList       ║
 " ║             (always-on) + on-demand NERDTree, statusline with            ║
@@ -1826,14 +1826,42 @@ endfunction
 
 autocmd VimEnter * silent! call s:DiffHighlights()
 
-if &diff
-    nnoremap dn ]c
-    nnoremap db [c
-    nnoremap df dp
-endif
+" ── DIFF: `df` phải GHI LUÔN file đích ──────────────────────────────────────
+" `:diffput` sửa buffer BÊN KIA nên Vim KHÔNG phát event nào cho buffer đó
+" (TextChanged chỉ bắn cho buffer hiện tại) -> autosave không thấy, phải click
+" sang cửa sổ đích mới chịu ghi. Hàm dưới ghi ngay mọi buffer đang modified.
+function! s:DiffSaveModified(...) abort
+    if !s:AutoSaveEnabled() | return | endif
+    let l:n = 0
+    for l:nr in range(1, bufnr('$'))
+        if bufloaded(l:nr) && s:AutoSaveWritable(l:nr)
+            call s:AutoSaveWrite(l:nr)
+            let l:n += 1
+        endif
+    endfor
+    if l:n > 0
+        silent! call WinListRefreshSoon()
+    endif
+endfunction
 
-autocmd FilterReadPre * if &diff | nnoremap <buffer> df dp | endif
-autocmd VimEnter      * if &diff | nnoremap <buffer> df dp | endif
+function! DiffPutAndSave() abort
+    silent! execute 'normal! dp'
+    call timer_start(20, {-> s:DiffSaveModified()})
+endfunction
+
+" `df`/`dn`/`db` CHỈ đổi nghĩa khi cửa sổ đang ở diff; ngoài diff thì trả lại
+" đúng phím gốc (`<expr>` + noremap -> RHS 'df' chạy lệnh gốc, không đệ quy).
+nnoremap <expr> <silent> df &diff ? ':<C-U>call DiffPutAndSave()<CR>' : 'df'
+nnoremap <expr> dn &diff ? ']c' : 'dn'
+nnoremap <expr> db &diff ? '[c' : 'db'
+
+" `:diffupdate` / thao tác diff khác cũng ghi đích (chỉ khi Vim có event này).
+augroup HaozDiffSave
+    autocmd!
+    if exists('##DiffUpdated')
+        autocmd DiffUpdated * call timer_start(20, {-> s:DiffSaveModified()})
+    endif
+augroup END
 
 function! UnfoldAllDiffWindows()
     let curr_win = win_getid()
@@ -2550,15 +2578,68 @@ function! WinListRefresh() abort
     let l:lines = WinListBuildAllTabLines()
 
     execute 'noautocmd ' . l:wl_winnr . 'wincmd w'
-    setlocal modifiable
-    silent! %delete _
-    silent! call setline(1, l:lines)
+    if get(b:, 'winlist_rendered', []) !=# l:lines
+        setlocal modifiable
+        silent! %delete _
+        silent! call setline(1, l:lines)
+        let b:winlist_rendered = l:lines
+        setlocal nomodifiable nomodified
+    endif
     let b:winlist_hdr_tids = get(s:, 'winlist_hdr_tids', {})
-    setlocal nomodifiable nomodified
     setlocal statusline=%!WinListStatusLine()
     silent! call WinListApplySyntax()
 
     execute 'noautocmd ' . l:cur_win . 'wincmd w'
+endfunction
+
+" ── CẬP NHẬT NHANH TRẠNG THÁI (dấu `[+]`, `[M]`, số split, dòng active) ─────
+" Trước đây panel chỉ dựng lại khi WinEnter/BufEnter/BufWritePost, nên vừa sửa
+" buffer xong thì dấu `[+]` (và cờ `[M]` trên tab) hiện ra CHẬM. Đường này chỉ
+" dựng lại NỘI DUNG panel: không đụng bề ngang panel, không refresh NERDTree,
+" không đổi cửa sổ hiện tại, và bỏ qua nếu nội dung y hệt (đỡ nháy).
+let s:wl_status_timer   = -1
+let s:wl_status_pending = 0
+
+function! s:WinListStatusSoon() abort
+    if !get(g:, 'winlist_enabled', 1) | return | endif
+    if g:winlist_opening || g:panel_opening || g:netrw_expanding | return | endif
+    if s:wl_status_timer != -1 | return | endif
+    let s:wl_status_timer = timer_start(get(g:, 'winlist_status_ms', 120),
+        \ {-> s:WinListStatusTick()})
+endfunction
+
+function! s:WinListStatusTick(...) abort
+    let s:wl_status_timer = -1
+    " Đang Insert/Replace/Visual: chưa đụng panel (đổi cửa sổ sẽ phá insert).
+    " Đánh dấu, InsertLeave sẽ gọi lại.
+    if mode() !~# '^\%(n\|no\|c\)$'
+        let s:wl_status_pending = 1
+        return
+    endif
+    let s:wl_status_pending = 0
+    silent! call WinListRefreshStatus()
+endfunction
+
+function! WinListRefreshStatus() abort
+    if !get(g:, 'winlist_enabled', 1) | return | endif
+    if g:winlist_opening || g:panel_opening || g:netrw_expanding | return | endif
+    if !WinListIsOpen() | return | endif
+
+    let l:wl_wnr = bufwinnr(WinListBufName())
+    if l:wl_wnr == -1 | return | endif
+
+    let l:lines = WinListBuildAllTabLines()
+    let l:cur   = winnr()
+    execute 'noautocmd ' . l:wl_wnr . 'wincmd w'
+    if get(b:, 'winlist_rendered', []) !=# l:lines
+        setlocal modifiable
+        silent! %delete _
+        silent! call setline(1, l:lines)
+        let b:winlist_rendered = l:lines
+        setlocal nomodifiable nomodified
+    endif
+    let b:winlist_hdr_tids = get(s:, 'winlist_hdr_tids', {})
+    execute 'noautocmd ' . l:cur . 'wincmd w'
 endfunction
 
 function! WinListRefreshAllTabs() abort
@@ -2587,11 +2668,14 @@ function! WinListRefreshAllTabs() abort
         if l:wl_wnr != -1
             let l:restore_win = winnr()
             execute 'noautocmd ' . l:wl_wnr . 'wincmd w'
-            setlocal modifiable
-            silent! %delete _
-            silent! call setline(1, l:lines)
+            if get(b:, 'winlist_rendered', []) !=# l:lines
+                setlocal modifiable
+                silent! %delete _
+                silent! call setline(1, l:lines)
+                let b:winlist_rendered = l:lines
+                setlocal nomodifiable nomodified
+            endif
             let b:winlist_hdr_tids = get(s:, 'winlist_hdr_tids', {})
-            setlocal nomodifiable nomodified
             setlocal statusline=%!WinListStatusLine()
             silent! call WinListApplySyntax()
             execute 'noautocmd ' . l:restore_win . 'wincmd w'
@@ -3433,6 +3517,10 @@ augroup WinListAuto
     autocmd BufAdd       * silent! call WinListRefreshSoon()
     autocmd BufDelete    * silent! call WinListRefreshSoon()
     autocmd BufWipeout   * silent! call WinListRefreshSoon()
+    " Đổi TRẠNG THÁI file (sửa, undo, ghi) -> cập nhật panel ngay (120ms),
+    " không đợi tới lần WinEnter/BufWritePost kế tiếp.
+    autocmd TextChanged,TextChangedI * silent! call s:WinListStatusSoon()
+    autocmd InsertLeave * silent! call s:WinListStatusSoon()
 
     autocmd WinEnter * silent! call WinListCheckAutoCloseTab()
     autocmd WinEnter * silent! call WinListRefreshSoon()
@@ -3604,9 +3692,13 @@ function! SplitExpandRestore() abort
     let g:splitexpand_active = 0
 endfunction
 
-" CĂN ĐỀU: `wincmd =` cho các cửa sổ, rồi trả panel về đúng bề ngang cố định
-" (WinList = s:PanelWidth(), NERDTree = s:NERDTreeColumnWidth()). Đang phóng to
-" (Ctrl-Enter) thì đây cũng là đường thu về.
+" PHÓNG TO = Ctrl-Enter, và CHỈ phóng to (không thu về, không toggle).
+function! SplitExpandCtrlEnter() abort
+    silent! call SplitExpandCurrentWin()
+endfunction
+
+" CĂN ĐỀU = Enter 2 lần trong 350ms, và CHỈ căn đều. Đang phóng to thì đây
+" cũng là đường thu về: trả lại number/signcolumn đã tắt + `wincmd =`.
 function! SplitExpandEqualize() abort
     if g:splitexpand_active
         silent! call SplitExpandRestore()
@@ -3617,9 +3709,6 @@ function! SplitExpandEqualize() abort
     silent! call SyncNERDTreeWidth()
 endfunction
 
-" Enter-Enter (350ms) = CĂN ĐỀU các cửa sổ. Phóng to là việc của Ctrl-Enter —
-" bản trước cho Enter-Enter gọi SplitExpandCurrentWin() nên nó phóng to thay vì
-" căn đều.
 function! SplitExpandHandleEnter() abort
     if g:splitexpand_pending
         if g:splitexpand_timer != 0
@@ -3637,19 +3726,6 @@ endfunction
 function! s:SplitExpandTimeout() abort
     let g:splitexpand_pending = 0
     let g:splitexpand_timer   = 0
-endfunction
-
-function! SplitExpandCtrlEnter() abort
-    if g:splitexpand_active
-        silent! call SplitExpandRestore()
-        return
-    endif
-    if g:splitexpand_timer != 0
-        silent! call timer_stop(g:splitexpand_timer)
-        let g:splitexpand_timer = 0
-    endif
-    let g:splitexpand_pending = 0
-    silent! call SplitExpandCurrentWin()
 endfunction
 
 function! s:SplitExpandCheckStillValid() abort
@@ -5195,8 +5271,8 @@ function! s:VimrcManualContent() abort
 
     call add(l:L, '▶ SPLIT / WINDOW MANAGEMENT')
     call add(l:L, '  • `Ctrl-\`     Vertical split + focus new window')
-    call add(l:L, '  • `Enter Enter` (double-tap trong 350ms) CĂN ĐỀU các cửa sổ: `wincmd =` rồi trả WinList về `s:PanelWidth()`, NERDTree về `s:NERDTreeColumnWidth()`. KHÔNG phóng to (việc đó của `Ctrl-Enter`). Đang phóng to mà bấm Enter-Enter thì nó thu về cho đều.')
-    call add(l:L, '  • `Ctrl-Enter` Phóng to cửa sổ hiện tại (thu các cửa sổ code khác về 1 cột, panel giữ nguyên bề ngang); bấm lần nữa khi đang phóng to = thu về + `wincmd =`')
+    call add(l:L, '  • `Ctrl-Enter` PHÓNG TO cửa sổ hiện tại (thu các cửa sổ code khác về 1 cột, panel giữ nguyên bề ngang) — CHỈ phóng to, bấm lại cũng vẫn phóng to, KHÔNG thu về.')
+    call add(l:L, '  • `Enter Enter` (2 lần trong 350ms) CĂN ĐỀU các cửa sổ: `wincmd =` rồi trả WinList về `s:PanelWidth()`, NERDTree về `s:NERDTreeColumnWidth()` — CHỈ căn đều, KHÔNG phóng to. Đang phóng to mà bấm Enter-Enter thì đây là đường thu về (trả lại number/signcolumn + `wincmd =`).')
     call add(l:L, '  • `Ctrl-W`     Close window — đẩy vào stack: file + TAB (Tab-ID) + vị trí cửa sổ trong tab + bề rộng của nó')
     call add(l:L, '  • `Ctrl-Shift-T` Mỗi lần bấm khôi phục ĐÚNG MỘT thứ, giống restore tab của browser: ưu tiên TAB vừa đóng (đúng vị trí, đúng các cửa sổ con: hướng chia + bề rộng/chiều cao + cửa sổ active); hết tab thì đến CỬA SỔ vừa đóng bằng Ctrl-W (stack, max 20) — về ĐÚNG TAB cũ và ĐÚNG VỊ TRÍ (cửa sổ nội dung thứ N), đúng bề rộng.  Tab chứa cửa sổ đó đã đóng hẳn thì DỰNG LẠI TAB đó ở vị trí cũ, chỉ với cửa sổ đang khôi phục; các cửa sổ khác của tab đó (nếu có) đến ở những lần bấm sau, vào đúng tab đó nhờ g:last_restored_tab.')
     call add(l:L, '  • Đóng 1 split rồi mở split khác ĐÚNG CHỖ ĐÓ rồi đóng: entry của split mới GHI ĐÈ split cũ (cùng tabidx + cùng ord), nên chỉ restore đúng 1 lần cho vị trí đó, không dồn thành 2 lần bấm.')
@@ -5208,6 +5284,7 @@ function! s:VimrcManualContent() abort
     call add(l:L, '▶ SIDE PANEL — WinList (always on) + NERDTree (on demand)')
     call add(l:L, '  • Độ rộng (v7.153): NERDTree | WinList | code là BA CỘT RIÊNG. WinList luôn `g:winlist_width = 36` (15..50, <= nửa màn hình); NERDTree luôn `g:NERDTreeWinSize = 78` (<= columns-20). `s:ColumnWidth()` = cỡ WinList, `s:NERDTreeColumnWidth()` = cỡ NERDTree. `s:WinListEnforceWidth()` CHỈ quản WinList, không bao giờ resize NERDTree -> kéo cột nào cũng không bị giành nhau.')
     call add(l:L, '  • REFRESH (v7.156): panel CHỈ dựng lại khi con trỏ ở CỬA SỔ CODE — `s:RefreshPanelsSoon()` gọi cả WinList và `:NERDTreeRefreshRoot`, tối đa 1 lần/300ms. Đứng ở panel (đang kéo vạch chia) thì không refresh. Header dài hơn bề ngang được CẮT BỚT, không wrap.')
+    call add(l:L, '  • TRẠNG THÁI FILE CẬP NHẬT TỨC THÌ (v7.221): `TextChanged`, `TextChangedI`, `InsertLeave` -> `s:WinListStatusSoon()` hẹn 120ms (`g:winlist_status_ms`) rồi `WinListRefreshStatus()` CHỈ dựng lại nội dung panel (không đụng bề ngang, không refresh NERDTree, không đổi cửa sổ). Đang Insert/Replace/Visual thì hoãn tới `InsertLeave`. Nội dung y hệt thì BỎ QUA (so `b:winlist_rendered`) nên không nháy, không tốn CPU.')
     call add(l:L, '  • WinList         LUÔN hiển thị ở mọi tab (cột trái, full height) Dòng tiêu đề `=== Tab N  [x split] ===...` được ĐỆM `=` cho vừa ĐÚNG bề ngang panel; Tab-ID (trước đây nối sau dấu `§`) không còn in ra nữa -> không bị wrap thành dòng `====` thừa. Panel WRAP (`wrap linebreak`): tên test/file dài thì xuống dòng, không bị cắt cụt ở mép panel.  Dòng active được đệm space tới textw-1 nên nền xanh phủ kín hàng mà không tràn.')
     call add(l:L, '  • ĐƯỜNG DẪN dưới mỗi tên file: mặc định RÚT GỌN còn 5 thành phần cuối (`…/trunk/verification/switch/tests/phase_soc`). Muốn hiện ĐẦY ĐỦ (file + đường dẫn, `~` thay cho $HOME): let g:winlist_full_path = 1     (mặc định 0) Panel wrap nên đường dẫn dài tự xuống dòng, không bị cắt.')
     call add(l:L, '  • `wl`            Bật/tắt WinList (KHÔNG ảnh hưởng NERDTree). TẮT')
@@ -5253,7 +5330,7 @@ function! s:VimrcManualContent() abort
 
     call add(l:L, '▶ DIFF MODE')
     call add(l:L, '  • `dn` / `db`  Next / previous diff change (]c / [c)')
-    call add(l:L, '  • `df`         diff-put (dp) — push current change across')
+    call add(l:L, '  • `df`         diff-put (dp) — push current change across, RỒI GHI LUÔN file đích (v7.223): `:diffput` sửa buffer bên kia nên Vim không phát event cho buffer đó, autosave không thấy -> trước đây phải click sang cửa sổ đích mới lưu. `DiffPutAndSave()` gọi `dp` rồi sau 20ms ghi mọi buffer đang modified (`s:AutoSaveWrite`). `df`/`dn`/`db` là mapping `<expr>`: ngoài diff chúng chạy đúng lệnh gốc (nên `dfa` vẫn xoá tới ký tự a).')
     call add(l:L, '  • All diff windows auto-unfold on VimEnter')
     call add(l:L, '')
 
@@ -5295,7 +5372,6 @@ function! s:VimrcManualContent() abort
     call add(l:L, '  • `:HaozKeys` in lại danh sách này từ mapping ĐANG SỐNG; phần dưới là bản chép lúc viết tài liệu. `→` = phím gõ -> hành động; `<Plug>` nội bộ của plugin đã bỏ.')
     call add(l:L, '')
     call add(l:L, '  ── NORMAL (63 phím) ──')
-    call add(l:L, '    <CR>  ->  :call SplitExpandHandleEnter()<CR>')
     call add(l:L, '    0  ->  :call GoToTab(0)<CR>')
     call add(l:L, '    1  ->  :call GoToTab(1)<CR>')
     call add(l:L, '    2  ->  :call GoToTab(2)<CR>')
@@ -5327,6 +5403,7 @@ function! s:VimrcManualContent() abort
     call add(l:L, '    x  ->  <Nop>')
     call add(l:L, '    <F1>  ->  :call ToggleVimrcManual()<CR>')
     call add(l:L, '    <C-S-T>  ->  :call ReopenLastClosed()<CR>')
+    call add(l:L, '    <CR>  ->  :call SplitExpandHandleEnter()<CR>')
     call add(l:L, '    <C-CR>  ->  :call SplitExpandCtrlEnter()<CR>')
     call add(l:L, '    <F10>  ->  :call ToggleGvimMenuToolbar()<CR>')
     call add(l:L, '    <Del>  ->  <Nop>')
