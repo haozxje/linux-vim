@@ -77,7 +77,7 @@ set hlsearch
 set encoding=utf-8
 set fileencoding=utf-8
 set termencoding=utf-8
-set guifont=JetBrains\ Mono\ NL,JetBrains\ Mono,Noto\ Sans\ Mono,DejaVu\ Sans\ Mono:h5
+set guifont=JetBrains\ Mono\ NL\ 5
 set ignorecase
 set smartcase
 set noautoread
