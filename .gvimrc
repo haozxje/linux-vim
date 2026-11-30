@@ -44,8 +44,8 @@ if has('gui_running') && !isdirectory(s:font_dest)
 endif
 unlet! s:font_dest
 
-silent! set guifont=JetBrains\ Mono\ NL\ 5
-silent! set guifontwide=JetBrains\ Mono\ NL\ 5
+silent! set guifont=JetBrains\ Mono\ NL\ 10
+silent! set guifontwide=JetBrains\ Mono\ NL\ 10
 
 " ── Phím di chuyển / thao tác bị disable ở Normal mode ──────────────────────
 nnoremap a <Nop>
