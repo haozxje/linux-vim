@@ -1,7 +1,7 @@
 " ╔══════════════════════════════════════════════════════════════════════════╗
 " ║  Author   : haozxje                                                      ║
-" ║  Version  : 7.223                                                        ║
-" ║  Modified : 2026-11-19                                                   ║
+" ║  Version  : 7.224                                                        ║
+" ║  Modified : 2026-11-30                                                   ║
 " ║  Desc     : Personal GVIM configuration — themes, keymaps, WinList       ║
 " ║             (always-on) + on-demand NERDTree, statusline with            ║
 " ║             [CL:TL], panel-aware tab label & window title, diff,         ║
@@ -2367,7 +2367,10 @@ function! s:WinListTextWidth() abort
     return max([10, l:w])
 endfunction
 
-function! WinListBuildAllTabLines() abort
+" a:0 > 0 && a:1 -> KHÔNG chụp snapshot layout (dùng cho đường cập nhật `[+]`
+" trong Insert mode: snapshot duyệt mọi tab/cửa sổ, không cần cho việc đó).
+function! WinListBuildAllTabLines(...) abort
+    let l:nosnap  = a:0 > 0 && a:1
     let l:cur_tab = tabpagenr()
     let l:lines   = []
     let l:textw   = s:WinListTextWidth()
@@ -2460,7 +2463,9 @@ function! WinListBuildAllTabLines() abort
         endfor
     endfor
 
-    silent! call s:SnapshotAllTabLayouts()
+    if !l:nosnap
+        silent! call s:SnapshotAllTabLayouts()
+    endif
 
     return l:lines
 endfunction
@@ -2604,8 +2609,12 @@ function! s:WinListStatusSoon() abort
     if !get(g:, 'winlist_enabled', 1) | return | endif
     if g:winlist_opening || g:panel_opening || g:netrw_expanding | return | endif
     if s:wl_status_timer != -1 | return | endif
-    let s:wl_status_timer = timer_start(get(g:, 'winlist_status_ms', 120),
-        \ {-> s:WinListStatusTick()})
+    " Đang Insert/Replace: đường cập nhật KHÔNG đổi cửa sổ (setbufline) nhưng tốn
+    " hơn đường thường, nên hẹn xa hơn (`g:winlist_patch_insert_ms`).
+    let l:delay = mode() =~# '^[iR]'
+        \ ? get(g:, 'winlist_patch_insert_ms', 250)
+        \ : get(g:, 'winlist_status_ms', 120)
+    let s:wl_status_timer = timer_start(l:delay, {-> s:WinListStatusTick()})
 endfunction
 
 function! s:WinListStatusTick(...) abort
@@ -2614,6 +2623,12 @@ function! s:WinListStatusTick(...) abort
     " Đánh dấu, InsertLeave sẽ gọi lại.
     if mode() !~# '^\%(n\|no\|c\)$'
         let s:wl_status_pending = 1
+        " (v7.224) Đang Insert/Replace: VẪN cập nhật được dấu `[+]` — hàm dưới
+        " ghi thẳng vào buffer panel bằng setbufline(), KHÔNG đổi cửa sổ nên
+        " không phá phiên gõ. Visual/Select thì vẫn hoãn tới `InsertLeave`.
+        if mode() =~# '^[iR]'
+            silent! call s:WinListPatchInInsert()
+        endif
         return
     endif
     let s:wl_status_pending = 0
@@ -2640,6 +2655,52 @@ function! WinListRefreshStatus() abort
     endif
     let b:winlist_hdr_tids = get(s:, 'winlist_hdr_tids', {})
     execute 'noautocmd ' . l:cur . 'wincmd w'
+endfunction
+
+" ── CẬP NHẬT `[+]` NGAY TRONG INSERT MODE (v7.224) ─────────────────────────
+" Đường thường (`WinListRefreshStatus`) phải `wincmd w` sang panel rồi quay lại
+" -> chạy lúc đang Insert là CẮT phiên gõ, nên trước đây phải hoãn tới
+" `InsertLeave`. Ở đây ghi thẳng vào buffer panel bằng `setbufline()`: không đổi
+" cửa sổ, không đụng bề ngang, không refresh NERDTree, không đổi buffer hiện tại.
+" CHỈ chạy khi số dòng panel KHÔNG đổi (mở/đóng buffer thì để đường đầy đủ lo);
+" chỉ ghi những dòng thật sự khác -> gõ liên tục cũng gần như không tốn gì.
+function! s:WinListPatchInInsert() abort
+    if !get(g:, 'winlist_patch_insert', 1) | return | endif
+    if !get(g:, 'winlist_enabled', 1) | return | endif
+    if g:winlist_opening || g:panel_opening || g:netrw_expanding | return | endif
+    " Vim < 8.1 không có setbufline/getbufline -> giữ nguyên hành vi cũ (hoãn).
+    if !exists('*setbufline') || !exists('*getbufline') | return | endif
+    if !WinListIsOpen() | return | endif
+
+    let l:buf = bufnr(WinListBufName())
+    if l:buf <= 0 | return | endif
+
+    let l:new = WinListBuildAllTabLines(1)
+    let l:old = getbufline(l:buf, 1, '$')
+    if len(l:new) != len(l:old) | return | endif
+
+    let l:patched = 0
+    try
+        for l:i in range(len(l:new))
+            if l:new[l:i] ==# l:old[l:i] | continue | endif
+            if !l:patched
+                call setbufvar(l:buf, '&modifiable', 1)
+                let l:patched = 1
+            endif
+            call setbufline(l:buf, l:i + 1, l:new[l:i])
+        endfor
+    catch
+    finally
+        if l:patched
+            call setbufvar(l:buf, '&modifiable', 0)
+            call setbufvar(l:buf, '&modified', 0)
+        endif
+    endtry
+
+    if l:patched
+        call setbufvar(l:buf, 'winlist_rendered', l:new)
+        call setbufvar(l:buf, 'winlist_hdr_tids', get(s:, 'winlist_hdr_tids', {}))
+    endif
 endfunction
 
 function! WinListRefreshAllTabs() abort
@@ -5165,6 +5226,46 @@ function! s:VimrcManualSyntax() abort
     syntax match VMDim     /^\s*$/
 endfunction
 
+" ── DANH SÁCH PHÍM — SINH TỪ MAPPING ĐANG SỐNG ────────────────────────────
+" Dùng chung cho F1 và `:HaozKeys`, nhờ vậy tài liệu KHÔNG THỂ lệch code: sửa
+" mapping thì mở F1 là thấy ngay. Bỏ mapping `<buffer>` (panel / F1 / terminal)
+" và mapping `<Plug>` nội bộ của plugin.
+function! s:MappingLines() abort
+    let l:out = []
+    let l:names = {'n': 'NORMAL', 'x': 'VISUAL', 's': 'SELECT',
+        \ 'o': 'OPERATOR-PENDING', 'i': 'INSERT', 'c': 'CMD-LINE', 't': 'TERMINAL'}
+
+    if exists('*maplist')
+        let l:rows = []
+        for l:m in maplist()
+            if get(l:m, 'buffer', 0) | continue | endif
+            if l:m.lhs =~# '^<Plug>' || l:m.rhs =~# '<Plug>' | continue | endif
+            let l:md = l:m.mode
+            if l:md ==# ' ' || l:md ==# 'm' | let l:md = 'n' | endif
+            call add(l:rows, [l:md, l:m.lhs,
+                \ substitute(l:m.rhs, '<SNR>\d\+_', '', 'g')])
+        endfor
+
+        for l:mode in ['n', 'x', 's', 'o', 'i', 'c', 't']
+            let l:sel = filter(copy(l:rows), 'v:val[0] ==# l:mode')
+            if empty(l:sel) | continue | endif
+            call add(l:out, '  ── ' . get(l:names, l:mode, l:mode)
+                \ . ' (' . len(l:sel) . ' phím) ──')
+            for l:r in l:sel
+                call add(l:out, printf('    %-24s -> %s', l:r[1], l:r[2]))
+            endfor
+            call add(l:out, '')
+        endfor
+    else
+        redir => l:raw
+        silent map
+        silent map!
+        redir END
+        call extend(l:out, split(l:raw, "\n"))
+    endif
+    return l:out
+endfunction
+
 function! s:VimrcManualContent() abort
     let l:L = []
     call add(l:L, '═══════════════════════════════════════════════════════════════════')
@@ -5282,9 +5383,10 @@ function! s:VimrcManualContent() abort
     call add(l:L, '')
 
     call add(l:L, '▶ SIDE PANEL — WinList (always on) + NERDTree (on demand)')
-    call add(l:L, '  • Độ rộng (v7.153): NERDTree | WinList | code là BA CỘT RIÊNG. WinList luôn `g:winlist_width = 36` (15..50, <= nửa màn hình); NERDTree luôn `g:NERDTreeWinSize = 78` (<= columns-20). `s:ColumnWidth()` = cỡ WinList, `s:NERDTreeColumnWidth()` = cỡ NERDTree. `s:WinListEnforceWidth()` CHỈ quản WinList, không bao giờ resize NERDTree -> kéo cột nào cũng không bị giành nhau.')
+    call add(l:L, '  • Độ rộng (v7.153): NERDTree | WinList | code là BA CỘT RIÊNG. WinList luôn `g:winlist_width = 50` (15..60 = `g:winlist_min_width`..`g:winlist_max_width`, <= nửa màn hình); NERDTree luôn `g:NERDTreeWinSize = 78` (<= columns-20). `s:ColumnWidth()` = cỡ WinList, `s:NERDTreeColumnWidth()` = cỡ NERDTree. `s:WinListEnforceWidth()` CHỈ quản WinList, không bao giờ resize NERDTree -> kéo cột nào cũng không bị giành nhau.')
     call add(l:L, '  • REFRESH (v7.156): panel CHỈ dựng lại khi con trỏ ở CỬA SỔ CODE — `s:RefreshPanelsSoon()` gọi cả WinList và `:NERDTreeRefreshRoot`, tối đa 1 lần/300ms. Đứng ở panel (đang kéo vạch chia) thì không refresh. Header dài hơn bề ngang được CẮT BỚT, không wrap.')
-    call add(l:L, '  • TRẠNG THÁI FILE CẬP NHẬT TỨC THÌ (v7.221): `TextChanged`, `TextChangedI`, `InsertLeave` -> `s:WinListStatusSoon()` hẹn 120ms (`g:winlist_status_ms`) rồi `WinListRefreshStatus()` CHỈ dựng lại nội dung panel (không đụng bề ngang, không refresh NERDTree, không đổi cửa sổ). Đang Insert/Replace/Visual thì hoãn tới `InsertLeave`. Nội dung y hệt thì BỎ QUA (so `b:winlist_rendered`) nên không nháy, không tốn CPU.')
+    call add(l:L, '  • TRẠNG THÁI FILE CẬP NHẬT TỨC THÌ (v7.221): `TextChanged`, `TextChangedI`, `InsertLeave` -> `s:WinListStatusSoon()` hẹn 120ms (`g:winlist_status_ms`) rồi `WinListRefreshStatus()` CHỈ dựng lại nội dung panel (không đụng bề ngang, không refresh NERDTree, không đổi cửa sổ). Nội dung y hệt thì BỎ QUA (so `b:winlist_rendered`) nên không nháy, không tốn CPU.')
+    call add(l:L, '  • DẤU `[+]` HIỆN NGAY KHI ĐANG INSERT (v7.224): `TextChangedI` -> `s:WinListPatchInInsert()` hẹn `g:winlist_patch_insert_ms` (mặc định 250ms, dài hơn 120ms vì đường này dựng lại cả danh sách) rồi ghi THẲNG vào buffer panel bằng `setbufline()` — KHÔNG `wincmd` sang panel, nên không cắt phiên gõ, con trỏ không nhảy, không đụng bề ngang/NERDTree. Chỉ ghi những dòng thật sự khác, và chỉ khi số dòng panel không đổi (mở/đóng buffer thì để đường refresh đầy đủ lo). Visual/Select/Replace vẫn hoãn tới `InsertLeave`; Vim < 8.1 (không có `setbufline()`) cũng giữ hành vi cũ. Tắt hẳn: `let g:winlist_patch_insert = 0`; đổi nhịp: `let g:winlist_patch_insert_ms = 400`.')
     call add(l:L, '  • WinList         LUÔN hiển thị ở mọi tab (cột trái, full height) Dòng tiêu đề `=== Tab N  [x split] ===...` được ĐỆM `=` cho vừa ĐÚNG bề ngang panel; Tab-ID (trước đây nối sau dấu `§`) không còn in ra nữa -> không bị wrap thành dòng `====` thừa. Panel WRAP (`wrap linebreak`): tên test/file dài thì xuống dòng, không bị cắt cụt ở mép panel.  Dòng active được đệm space tới textw-1 nên nền xanh phủ kín hàng mà không tràn.')
     call add(l:L, '  • ĐƯỜNG DẪN dưới mỗi tên file: mặc định RÚT GỌN còn 5 thành phần cuối (`…/trunk/verification/switch/tests/phase_soc`). Muốn hiện ĐẦY ĐỦ (file + đường dẫn, `~` thay cho $HOME): let g:winlist_full_path = 1     (mặc định 0) Panel wrap nên đường dẫn dài tự xuống dòng, không bị cắt.')
     call add(l:L, '  • `wl`            Bật/tắt WinList (KHÔNG ảnh hưởng NERDTree). TẮT')
@@ -5368,119 +5470,10 @@ function! s:VimrcManualContent() abort
     call add(l:L, '  • Cài bằng gói (không cần copy gì): `sudo apt install fonts-jetbrains-mono` (hoặc `dnf install jetbrains-mono-fonts`).')
     call add(l:L, '  • Dấu tiếng Việt bị lệch/rơi (không phải lỗi font): file có thể ở dạng NFD -> chuẩn hoá NFC bằng python3 + unicodedata.normalize, đọc/ghi file với encoding utf-8 (hoặc dùng: uconv -x any-nfc).')
     call add(l:L, '')
-    call add(l:L, '▶ TOÀN BỘ PHÍM TẮT (sinh từ `maplist()` của chính file này)')
-    call add(l:L, '  • `:HaozKeys` in lại danh sách này từ mapping ĐANG SỐNG; phần dưới là bản chép lúc viết tài liệu. `→` = phím gõ -> hành động; `<Plug>` nội bộ của plugin đã bỏ.')
+    call add(l:L, '▶ TOÀN BỘ PHÍM TẮT (sinh TRỰC TIẾP từ `maplist()` lúc mở F1)')
+    call add(l:L, '  • Danh sách lấy từ mapping ĐANG SỐNG (gồm cả `.gvimrc`) nên LUÔN khớp code — không còn bản chép tay bị lệch. Bỏ mapping `<buffer>` của panel/F1/terminal và `<Plug>` của plugin.')
     call add(l:L, '')
-    call add(l:L, '  ── NORMAL (63 phím) ──')
-    call add(l:L, '    0  ->  :call GoToTab(0)<CR>')
-    call add(l:L, '    1  ->  :call GoToTab(1)<CR>')
-    call add(l:L, '    2  ->  :call GoToTab(2)<CR>')
-    call add(l:L, '    3  ->  :call GoToTab(3)<CR>')
-    call add(l:L, '    4  ->  :call GoToTab(4)<CR>')
-    call add(l:L, '    5  ->  :call GoToTab(5)<CR>')
-    call add(l:L, '    6  ->  :call GoToTab(6)<CR>')
-    call add(l:L, '    7  ->  :call GoToTab(7)<CR>')
-    call add(l:L, '    8  ->  :call GoToTab(8)<CR>')
-    call add(l:L, '    9  ->  :call GoToTab(9)<CR>')
-    call add(l:L, '    L  ->  :nohlsearch<CR>')
-    call add(l:L, '    N  ->  Nzz')
-    call add(l:L, '    R  ->  R<C-r>=<SID>feedPopup()<CR>')
-    call add(l:L, '    V  ->  <C-v>')
-    call add(l:L, '    \wh  ->  :call WinListFixPanelHeights()<CR>')
-    call add(l:L, '    \wa  ->  :call WinListOpenInAllTabs()<CR>')
-    call add(l:L, '    \W  ->  :call WinListFixWidth()<CR>')
-    call add(l:L, '    \w  ->  :call WinListToggle()<CR>')
-    call add(l:L, '    a  ->  a<C-r>=<SID>feedPopup()<CR>')
-    call add(l:L, '    ch  ->  :call ToggleHaozCommentAtBeginning()<CR>')
-    call add(l:L, '    cc  ->  :call ToggleCommentLine()<CR>')
-    call add(l:L, '    hh  ->  :call ToggleCommentSyntaxHaoz()<CR>')
-    call add(l:L, '    i  ->  i<C-r>=<SID>feedPopup()<CR>')
-    call add(l:L, '    ml  ->  :call ClearAllMarks()<CR>')
-    call add(l:L, '    mh  ->  :call ToggleMarkWord()<CR>')
-    call add(l:L, '    n  ->  nzz')
-    call add(l:L, '    o  ->  <Nop>')
-    call add(l:L, '    wl  ->  :call WinListToggle()<CR>')
-    call add(l:L, '    x  ->  <Nop>')
-    call add(l:L, '    <F1>  ->  :call ToggleVimrcManual()<CR>')
-    call add(l:L, '    <C-S-T>  ->  :call ReopenLastClosed()<CR>')
-    call add(l:L, '    <CR>  ->  :call SplitExpandHandleEnter()<CR>')
-    call add(l:L, '    <C-CR>  ->  :call SplitExpandCtrlEnter()<CR>')
-    call add(l:L, '    <F10>  ->  :call ToggleGvimMenuToolbar()<CR>')
-    call add(l:L, '    <Del>  ->  <Nop>')
-    call add(l:L, '    <M-z>  ->  :set wrap!<CR>')
-    call add(l:L, '    <C-U>  ->  :<C-u>call ToggleCase()<CR>')
-    call add(l:L, '    <S-Del>  ->  dd')
-    call add(l:L, '    <C-Z>  ->  u')
-    call add(l:L, '    <Home>  ->  ^')
-    call add(l:L, '    <M-Right>  ->  :call WinListNavRight()<CR>')
-    call add(l:L, '    <M-Left>  ->  :call WinListNavLeft()<CR>')
-    call add(l:L, '    <C-Down>  ->  :tabnext<CR>')
-    call add(l:L, '    <C-Up>  ->  :tabprevious<CR>')
-    call add(l:L, '    <C-S-Left>  ->  vb')
-    call add(l:L, '    <C-S-Right>  ->  vew')
-    call add(l:L, '    <C-Left>  ->  b')
-    call add(l:L, '    <C-Right>  ->  w')
-    call add(l:L, '    <S-End>  ->  v<End>')
-    call add(l:L, '    <S-Home>  ->  v<Home>')
-    call add(l:L, '    <S-Down>  ->  v<Down>')
-    call add(l:L, '    <S-Up>  ->  v<Up>')
-    call add(l:L, '    <S-Right>  ->  v<Right>')
-    call add(l:L, '    <S-Left>  ->  v<Left>')
-    call add(l:L, '    <C-F>  ->  :let @/ = ''\<''.expand(''<cword>'').''\>''<CR>:set hls…')
-    call add(l:L, '    <C-D>  ->  :let @/=''\<''.expand(''<cword>'').''\>''<CR>viw')
-    call add(l:L, '    <C-X>  ->  "+dd')
-    call add(l:L, '    <C-V>  ->  "+p')
-    call add(l:L, '    <C-C>  ->  "+yy')
-    call add(l:L, '    <C-L>  ->  V')
-    call add(l:L, '    <C-A>  ->  ggVG')
-    call add(l:L, '    <F12>  ->  :call CopyFullPath()<CR>')
-    call add(l:L, '    <F5>  ->  :edit!<CR>')
-    call add(l:L, '')
-    call add(l:L, '  ── VISUAL (22 phím) ──')
-    call add(l:L, '    <Tab>  ->  :<C-u>call VisualModeTab()<CR>gv')
-    call add(l:L, '    ch  ->  :<C-u>call ToggleHaozCommentRangeAtBeginning(line…')
-    call add(l:L, '    cc  ->  :<C-u>call ToggleCommentRange(line("''<"), line("''…')
-    call add(l:L, '    hh  ->  :call ToggleCommentSyntaxHaoz()<CR>')
-    call add(l:L, '    mh  ->  :<C-u>call ToggleMarkSelection()<CR>')
-    call add(l:L, '    <C-U>  ->  :<C-u>call ToggleCase()<CR>')
-    call add(l:L, '    <C-Z>  ->  <Esc>u')
-    call add(l:L, '    <S-Tab>  ->  :<C-u>call VisualModeShiftTab()<CR>gv')
-    call add(l:L, '    <C-S-Left>  ->  b')
-    call add(l:L, '    <C-S-Right>  ->  e')
-    call add(l:L, '    <C-Left>  ->  b')
-    call add(l:L, '    <C-Right>  ->  e')
-    call add(l:L, '    <S-End>  ->  <End>')
-    call add(l:L, '    <S-Home>  ->  <Home>')
-    call add(l:L, '    <S-Down>  ->  <Down>')
-    call add(l:L, '    <S-Up>  ->  <Up>')
-    call add(l:L, '    <S-Right>  ->  <Right>')
-    call add(l:L, '    <S-Left>  ->  <Left>')
-    call add(l:L, '    <C-F>  ->  "zy:let @/ = escape(@z, ''/\'')<CR>:set hlsearch<CR>')
-    call add(l:L, '    <C-X>  ->  "+d')
-    call add(l:L, '    <C-V>  ->  "+p')
-    call add(l:L, '    <C-C>  ->  "+y')
-    call add(l:L, '')
-    call add(l:L, '  ── INSERT (17 phím) ──')
-    call add(l:L, '    <C-S-T>  ->  <Esc>:call ReopenLastClosed()<CR>')
-    call add(l:L, '    <C-Z>  ->  <C-o>u')
-    call add(l:L, '    <Home>  ->  <C-o>^')
-    call add(l:L, '    <C-Left>  ->  <C-o>b')
-    call add(l:L, '    <C-Right>  ->  <C-o>w')
-    call add(l:L, '    <C-S-Right>  ->  <S-Right><C-Right>')
-    call add(l:L, '    <C-S-Left>  ->  <S-Left><C-Left>')
-    call add(l:L, '    <S-End>  ->  <C-o>v<End>')
-    call add(l:L, '    <S-Home>  ->  <C-o>v<Home>')
-    call add(l:L, '    <S-Down>  ->  <C-o>v<Down><Left>')
-    call add(l:L, '    <S-Up>  ->  <Left><C-o>v<Up><Right>')
-    call add(l:L, '    <S-Right>  ->  <C-o>v')
-    call add(l:L, '    <S-Left>  ->  <Left><C-o>v')
-    call add(l:L, '    <C-D>  ->  <Esc>viw')
-    call add(l:L, '    <C-V>  ->  <C-r>+')
-    call add(l:L, '    <C-L>  ->  <Esc>V')
-    call add(l:L, '    <F12>  ->  <C-o>:call CopyFullPath()<CR>')
-    call add(l:L, '')
-    call add(l:L, '  ── CMD-LINE (1 phím) ──')
-    call add(l:L, '    <C-V>  ->  <C-r>+')
+    call extend(l:L, s:MappingLines())
     call add(l:L, '')
     call add(l:L, '')
     call add(l:L, '═══════════════════════════════════════════════════════════════════')
@@ -5517,39 +5510,7 @@ function! ToggleVimrcManual() abort
 endfunction
 
 function! HaozKeys() abort
-    let l:out = []
-
-    if exists('*maplist')
-        let l:rows = []
-        for l:m in maplist()
-            if get(l:m, 'buffer', 0)
-                continue
-            endif
-            if l:m.lhs =~# '^<Plug>' || l:m.rhs =~# '<Plug>'
-                continue
-            endif
-            call add(l:rows, [l:m.mode, l:m.lhs,
-                \ substitute(l:m.rhs, '<SNR>\d\+_', '', 'g')])
-        endfor
-
-        for l:mode in ['n', 'v', 'x', 'o', 'i', 'c', 't']
-            let l:sel = filter(copy(l:rows), 'v:val[0] ==# l:mode')
-            if empty(l:sel)
-                continue
-            endif
-            call add(l:out, '')
-            call add(l:out, '=== ' . l:mode . ' (' . len(l:sel) . ') ===')
-            for l:r in l:sel
-                call add(l:out, printf('  %-24s %s', l:r[1], l:r[2]))
-            endfor
-        endfor
-    else
-        redir => l:raw
-        silent map
-        silent map!
-        redir END
-        let l:out = split(l:raw, "\n")
-    endif
+    let l:out = s:MappingLines()
 
     execute 'botright split __HaozKeys__'
     setlocal buftype=nofile bufhidden=wipe noswapfile nobuflisted
