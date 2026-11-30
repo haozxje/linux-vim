@@ -1,6 +1,6 @@
 " ╔══════════════════════════════════════════════════════════════════════════╗
 " ║  Author   : haozxje                                                      ║
-" ║  Version  : 7.215                                                        ║
+" ║  Version  : 7.219                                                        ║
 " ║  Modified : 2026-11-19                                                   ║
 " ║  Desc     : Personal GVIM configuration — themes, keymaps, WinList       ║
 " ║             (always-on) + on-demand NERDTree, statusline with            ║
@@ -98,26 +98,43 @@ set expandtab
 set autoindent
 let g:sleuth_automatic = 0
 let g:haoz_autoindent = get(g:, 'haoz_autoindent', 1)
-let g:haoz_autoindent_maxlines = get(g:, 'haoz_autoindent_maxlines', 400)
+let g:haoz_autoindent_maxlines = get(g:, 'haoz_autoindent_maxlines', 5000)
+" Ép CỨNG một kiểu cho mọi buffer, đè cả .editorconfig: '4sp', '2sp', '4tb'…
+" Mặc định '' = KHÔNG ép, vẫn auto-detect (nhưng thiên về space, xem dưới).
+let g:haoz_indent_force = get(g:, 'haoz_indent_force', '')
+" Kiểu dùng khi file KHÔNG có dòng nào thụt (không đo được gì) — thói quen của
+" bạn là 4 space. Đặt '2sp' / '4tb'… nếu muốn khác.
+let g:haoz_indent_default = get(g:, 'haoz_indent_default', '4sp')
+" Thiên về SPACE: TAB chỉ được chọn khi số dòng thụt TAB >= 2 lần số dòng thụt
+" space (tức >= 2/3). Đặt 1 để quay lại "đa số đơn thuần".
+let g:haoz_indent_tab_ratio = get(g:, 'haoz_indent_tab_ratio', 2)
 
 " ── DÒ BỀ RỘNG THỤT — MỘT quy tắc duy nhất cho cả autoindent và statusline ──
-" Trả về {'kind': 'sp' | 'tb' | 'mix' | '', 'unit': <cột>}
-"  • unit = DELTA hay gặp nhất giữa 2 dòng liên tiếp có thụt TĂNG (2..8); hoà thì
-"    lấy số nhỏ (dòng TRỐNG không cắt mạch).
-"  • KHÔNG có delta nào (file ngắn, mới 1–2 dòng thụt) thì lấy bề rộng thụt NHỎ
-"    NHẤT đang thấy -> file thụt 2 space vẫn ra 2. Trước đây hàm autoindent bỏ
-"    qua file có < 4 dòng thụt nên buffer giữ tabstop/shiftwidth = 4 trong khi
-"    statusline vẫn dò ra và báo [2sp] -> hai số lệch nhau.
-"  • 'mix' khi cả TAB lẫn space đều >= 10% số dòng có thụt.
+" Trả về {'kind': 'sp' | 'tb' | '', 'unit': <cột>, 'mixed': 0|1, 'tabs': n, 'spaces': n}
+"  • QUÉT TRẢI ĐỀU CẢ FILE (tối đa `g:haoz_autoindent_maxlines` dòng, mặc định
+"    5000; file dài hơn thì lấy mẫu bước nhảy `stride`). Trước đây chỉ đọc 400
+"    dòng ĐẦU nên file mà nửa sau mới là kiểu thụt chính bị đoán sai.
+"  • KIỂU THỤT = bên nào NHIỀU DÒNG HƠN (đa số): tabs > spaces -> TAB, còn lại
+"    -> space. File trộn vẫn áp theo đa số, chỉ thêm cờ `mixed` để statusline
+"    in dấu `*`.
+"  • unit = DELTA hay gặp nhất giữa 2 dòng liền nhau có thụt TĂNG (2..8); hoà
+"    thì lấy số nhỏ (dòng TRỐNG không cắt mạch). Không có delta nào (file ngắn,
+"    mới 1–2 dòng thụt) thì lấy bề rộng thụt NHỎ NHẤT đang thấy -> file thụt 2
+"    space vẫn ra 2. (Trước đây file có < 4 dòng thụt bị BỎ QUA hoàn toàn nên
+"    buffer giữ tabstop = 4 trong khi statusline vẫn báo [2sp] -> lệch nhau.)
 function! s:DetectIndentInfo() abort
-    let l:last   = min([line('$'), get(g:, 'haoz_autoindent_maxlines', 400)])
+    let l:nlines = line('$')
+    let l:cap    = get(g:, 'haoz_autoindent_maxlines', 5000)
+    let l:stride = l:nlines > l:cap ? (l:nlines / l:cap + 1) : 1
+
     let l:tabs   = 0
     let l:spaces = 0
     let l:diff   = {}
     let l:minsp  = 0
+    let l:gcd    = 0
     let l:prev   = -1
 
-    for l:lnum in range(1, l:last)
+    for l:lnum in range(1, l:nlines, l:stride)
         let l:lead = matchstr(getline(l:lnum), '^\s\+')
         if l:lead ==# ''
             continue
@@ -132,7 +149,9 @@ function! s:DetectIndentInfo() abort
         if l:minsp == 0 || l:w < l:minsp
             let l:minsp = l:w
         endif
-        if l:prev >= 0 && l:w > l:prev
+        let l:gcd = s:Gcd(l:gcd, l:w)
+        " delta chỉ có nghĩa khi 2 dòng LIỀN NHAU (stride > 1 thì bỏ)
+        if l:stride == 1 && l:prev >= 0 && l:w > l:prev
             let l:d = l:w - l:prev
             if l:d >= 2 && l:d <= 8
                 let l:diff[l:d] = get(l:diff, l:d, 0) + 1
@@ -143,24 +162,20 @@ function! s:DetectIndentInfo() abort
 
     let l:total = l:tabs + l:spaces
     if l:total == 0
-        return {'kind': '', 'unit': 0}
+        return {'kind': '', 'unit': 0, 'mixed': 0, 'tabs': 0, 'spaces': 0}
     endif
 
-    " 'mix' chỉ khi CẢ HAI kiểu đều đáng kể (>= 25%). Ngưỡng 10% cũ quá thấp:
-    " file thụt space mà có đúng 1 dòng dán kèm TAB (1/9 = 11%) bị coi là 'mix'
-    " -> không đặt được tabstop/shiftwidth nào cả.
-    if l:tabs > 0 && l:spaces > 0
-        \ && l:tabs * 4 >= l:total && l:spaces * 4 >= l:total
-        return {'kind': 'mix', 'unit': 0}
-    endif
+    " File TRỘN (mỗi kiểu >= 25%): vẫn áp theo đa số, chỉ đánh dấu `*`.
+    let l:mixed = (l:tabs > 0 && l:spaces > 0
+        \ && l:tabs * 4 >= l:total && l:spaces * 4 >= l:total) ? 1 : 0
 
-    " TAB phải CHIẾM ƯU THẾ RÕ (>= 60% số dòng có thụt) mới coi là file thụt TAB.
-    " Trước đây chỉ cần tabs > spaces là đổi sang `noexpandtab`: một file thụt
-    " space mà lẫn vài dòng dán từ nguồn khác (có TAB) bị tính là file TAB ->
-    " `noexpandtab` + tabstop = delta (2) -> cả file hiện như "tab 2 cột" và
-    " indentLine vẽ vạch theo tabstop nên sai hết.
-    if l:tabs >= l:spaces * 3 / 2
-        return {'kind': 'tb', 'unit': &tabstop}
+    " THIÊN VỀ SPACE: TAB chỉ được chọn khi số dòng thụt TAB >= `ratio` lần số
+    " dòng thụt space (mặc định 2 = TAB phải áp đảo >= 2/3). File 50/50 hay
+    " 70/30 TAB đều ra space. `let g:haoz_indent_tab_ratio = 1` -> đa số đơn thuần.
+    let l:ratio = get(g:, 'haoz_indent_tab_ratio', 2)
+    if l:tabs > 0 && l:tabs >= l:spaces * l:ratio
+        return {'kind': 'tb', 'unit': &tabstop, 'mixed': l:mixed,
+            \ 'tabs': l:tabs, 'spaces': l:spaces}
     endif
 
     let l:unit  = 0
@@ -173,11 +188,151 @@ function! s:DetectIndentInfo() abort
         endif
     endfor
     if l:bestu <= 0
-        let l:unit = l:minsp > 0 ? l:minsp : &shiftwidth
-        if l:unit <= 0 | let l:unit = 4 | endif
+        " Không có delta nào -> GCD của mọi bề rộng thụt (quy tắc cổ điển của
+        " Vim). Bỏ fallback "lấy bề rộng NHỎ NHẤT": file .sv mà dòng đầu tiên có
+        " thụt lại là dòng nối dài (6 space) thì min-indent đoán ra 6.
+        let l:unit = l:gcd
+        if l:unit < 2 || l:unit > 8
+            let l:unit = &shiftwidth > 0 ? &shiftwidth : 4
+        endif
     endif
-    return {'kind': 'sp', 'unit': l:unit}
+    return {'kind': 'sp', 'unit': l:unit, 'mixed': l:mixed,
+        \ 'tabs': l:tabs, 'spaces': l:spaces}
 endfunction
+
+" Nhãn statusline: `[4sp]`, `[2tb]`, thêm `*` khi file trộn hai kiểu.
+function! s:IndentLabel(info) abort
+    let l:star = get(a:info, 'mixed', 0) ? '*' : ''
+    if a:info.kind ==# 'tb'
+        return printf('[%dtb%s]', a:info.unit > 0 ? a:info.unit : &tabstop, l:star)
+    elseif a:info.kind ==# 'sp'
+        return printf('[%dsp%s]', a:info.unit, l:star)
+    endif
+    return &expandtab ? printf('[%dsp]', &shiftwidth)
+                      \ : printf('[%dtb]', &tabstop)
+endfunction
+
+" GCD của 2 số (fallback khi không đo được delta nào).
+function! s:Gcd(a, b) abort
+    let [l:a, l:b] = [a:a, a:b]
+    while l:b != 0
+        let [l:a, l:b] = [l:b, l:a % l:b]
+    endwhile
+    return l:a
+endfunction
+
+" ── .editorconfig — ưu tiên CAO NHẤT, đúng như thứ tự của VS Code ───────────
+" Tìm .editorconfig gần nhất ngược lên tới /, ghép các section khớp tên file
+" (section SAU đè section TRƯỚC). Chỉ cần indent_style / indent_size / tab_width.
+function! s:EcMatch(pat, name) abort
+    let l:re = ''
+    let l:i  = 0
+    let l:n  = strlen(a:pat)
+    while l:i < l:n
+        let l:c = a:pat[l:i]
+        if l:c ==# '*'
+            if strpart(a:pat, l:i, 2) ==# '**'
+                let l:re .= '.*'
+                let l:i += 2
+                continue
+            endif
+            let l:re .= '[^/]*'
+        elseif l:c ==# '?'
+            let l:re .= '.'
+        elseif l:c ==# '{'
+            let l:e = stridx(a:pat, '}', l:i)
+            if l:e > l:i
+                let l:alts = split(strpart(a:pat, l:i + 1, l:e - l:i - 1), ',')
+                let l:re .= '\%(' . join(map(l:alts, 'escape(v:val, ".~[]*$^")'), '\|') . '\)'
+                let l:i = l:e + 1
+                continue
+            endif
+            let l:re .= '{'
+        else
+            let l:re .= escape(l:c, '.~[]*$^')
+        endif
+        let l:i += 1
+    endwhile
+    return a:name =~# '^' . l:re . '$'
+endfunction
+
+function! s:EditorConfigFor(path) abort
+    let l:dir = fnamemodify(a:path, ':h')
+    let l:cfg = ''
+    while 1
+        if filereadable(l:dir . '/.editorconfig')
+            let l:cfg = l:dir . '/.editorconfig'
+            break
+        endif
+        let l:up = fnamemodify(l:dir, ':h')
+        if l:up ==# l:dir
+            break
+        endif
+        let l:dir = l:up
+    endwhile
+    if l:cfg ==# ''
+        return {}
+    endif
+
+    let l:name   = fnamemodify(a:path, ':t')
+    let l:opts   = {}
+    let l:active = 0
+    for l:line in readfile(l:cfg)
+        let l:line = substitute(l:line, '^\s*[#;].*$', '', '')
+        let l:line = substitute(l:line, '\s\+$', '', '')
+        if l:line =~# '^\[.*\]$'
+            let l:active = s:EcMatch(strpart(l:line, 1, strlen(l:line) - 2), l:name)
+            continue
+        endif
+        let l:m = matchlist(l:line, '^\([A-Za-z_]\w*\)\s*=\s*\(\S.*\)$')
+        if !empty(l:m) && l:active
+            let l:opts[tolower(l:m[1])] = trim(l:m[2])
+        endif
+    endfor
+    return l:opts
+endfunction
+
+" Áp một cặp (unit, kind) cho buffer hiện tại.
+function! s:ApplyIndent(unit, kind) abort
+    if a:unit <= 0
+        return
+    endif
+    if a:kind ==# 'tb'
+        setlocal noexpandtab
+        let &l:softtabstop = 0
+    else
+        setlocal expandtab
+        let &l:softtabstop = a:unit
+    endif
+    let &l:tabstop         = a:unit
+    let &l:shiftwidth      = a:unit
+    let b:haoz_indent_unit  = a:unit
+    let b:haoz_indent_tabs  = a:kind ==# 'tb' ? 1 : 0
+    let b:haoz_indent_mixed = 0
+endfunction
+
+" '4sp' / '4tb' / '4' -> [unit, kind]; sai cú pháp -> []
+function! s:ParseIndentSpec(spec) abort
+    let l:m = matchlist(a:spec, '^\s*\(\d\+\)\s*\(sp\|tb\)\?\s*$')
+    if empty(l:m) || str2nr(l:m[1]) <= 0
+        return []
+    endif
+    return [str2nr(l:m[1]), l:m[2] ==# 'tb' ? 'tb' : 'sp']
+endfunction
+
+" Ép tay cho buffer hiện tại: `:IndentSet 4sp` | `:IndentSet 2sp` | `:IndentSet 4tb`
+" Không gõ gì -> 4sp (mặc định quen dùng).
+function! s:IndentSet(arg) abort
+    let l:spec = a:arg ==# '' ? '4sp' : a:arg
+    let l:p = s:ParseIndentSpec(l:spec)
+    if empty(l:p)
+        echo 'Dùng: :IndentSet 4sp | :IndentSet 2sp | :IndentSet 4tb | :IndentSet 4'
+        return
+    endif
+    call s:ApplyIndent(l:p[0], l:p[1])
+    echo 'Indent: ' . StatusIndent()
+endfunction
+command! -nargs=? IndentSet call s:IndentSet(<q-args>)
 
 function! s:HaozAutoIndent() abort
     if !get(g:, 'haoz_autoindent', 1) || get(b:, 'haoz_indent_done', 0)
@@ -194,7 +349,51 @@ function! s:HaozAutoIndent() abort
         return
     endif
 
+    " (1) .EDITORCONFIG trước tiên — đúng thứ tự ưu tiên của VS Code: setting
+    "     của project thắng mọi suy đoán từ nội dung file.
+    let l:ec    = s:EditorConfigFor(expand('%:p'))
+    let l:style = tolower(get(l:ec, 'indent_style', ''))
+    let l:size  = tolower(get(l:ec, 'indent_size', ''))
+    if l:style ==# 'tab' || l:style ==# 'space' || l:size =~# '^\d\+$'
+        let l:unit = l:size =~# '^\d\+$' ? str2nr(l:size) : 0
+        if l:unit <= 0
+            let l:tw   = tolower(get(l:ec, 'tab_width', ''))
+            let l:unit = l:tw =~# '^\d\+$' ? str2nr(l:tw)
+                \ : (&tabstop > 0 ? &tabstop : 4)
+        endif
+        if l:style ==# 'tab'
+            setlocal noexpandtab
+            let &l:softtabstop = 0
+            let l:kind = 'tb'
+        else
+            setlocal expandtab
+            let &l:softtabstop = l:unit
+            let l:kind = 'sp'
+        endif
+        let &l:tabstop         = l:unit
+        let &l:shiftwidth      = l:unit
+        let b:haoz_indent_unit  = l:unit
+        let b:haoz_indent_tabs  = l:kind ==# 'tb' ? 1 : 0
+        let b:haoz_indent_mixed = 0
+        return
+    endif
+
+    " (2) ÉP TAY toàn cục — mặc định '' (KHÔNG ép): vẫn auto-detect như thường.
+    "     Chỉ đặt khi muốn một kiểu duy nhất cho mọi file, ví dụ '4sp' / '4tb'.
+    let l:force = get(g:, 'haoz_indent_force', '')
+    if l:force !=# ''
+        let l:p = s:ParseIndentSpec(l:force)
+        if !empty(l:p)
+            call s:ApplyIndent(l:p[0], l:p[1])
+            return
+        endif
+    endif
+
+    " (3) không có .editorconfig, không ép tay -> dò từ nội dung file.
     let l:info = s:DetectIndentInfo()
+
+    " File trộn hai kiểu VẪN áp theo đa số, chỉ ghi cờ để statusline in dấu `*`.
+    let b:haoz_indent_mixed = l:info.mixed
 
     if l:info.kind ==# 'tb'
         setlocal noexpandtab
@@ -205,11 +404,15 @@ function! s:HaozAutoIndent() abort
         let l:unit = l:info.unit
         let &l:softtabstop = l:unit
     else
-        " 'mix' hoặc file không có dòng nào thụt: giữ nguyên cấu hình hiện tại,
-        " nhưng ghi lại số đo để statusline hiện đúng cùng một nguồn.
-        let b:haoz_indent_mixed = l:info.kind ==# 'mix'
-        let b:haoz_indent_unit  = &shiftwidth
-        let b:haoz_indent_tabs  = &expandtab ? 0 : 1
+        " File không có dòng nào thụt -> không đo được gì: dùng kiểu mặc định
+        " của bạn (`g:haoz_indent_default`, mặc định '4sp').
+        let l:p = s:ParseIndentSpec(get(g:, 'haoz_indent_default', '4sp'))
+        if !empty(l:p)
+            call s:ApplyIndent(l:p[0], l:p[1])
+        else
+            let b:haoz_indent_unit = &shiftwidth
+            let b:haoz_indent_tabs = &expandtab ? 0 : 1
+        endif
         return
     endif
 
@@ -217,7 +420,6 @@ function! s:HaozAutoIndent() abort
     let &l:shiftwidth      = l:unit
     let b:haoz_indent_unit  = l:unit
     let b:haoz_indent_tabs  = l:info.kind ==# 'tb' ? 1 : 0
-    let b:haoz_indent_mixed = 0
 endfunction
 
 " Chẩn đoán: `:HaozIndent` -> đếm dòng thụt TAB / space, quyết định của bộ dò,
@@ -239,8 +441,9 @@ function! HaozIndentInfo() abort
         endif
     endfor
     let l:info = s:DetectIndentInfo()
-    echo printf('dò: tab-lines=%d space-lines=%d -> kind=%s unit=%d',
-        \ l:tabs, l:sp, l:info.kind, l:info.unit)
+    echo printf('dò: tab-lines=%d space-lines=%d -> kind=%s unit=%d mixed=%d',
+        \ l:tabs, l:sp, l:info.kind, l:info.unit, l:info.mixed)
+    echo 'editorconfig: ' . string(s:EditorConfigFor(expand('%:p')))
     echo printf('buffer: exp=%d ts=%d sw=%d sts=%d | b:unit=%s b:tabs=%s b:mixed=%s',
         \ &expandtab, &tabstop, &shiftwidth, &softtabstop,
         \ string(get(b:, 'haoz_indent_unit', '-')),
@@ -659,27 +862,15 @@ set statusline+=[%{g:haoz_vimrc_version}]
 " Statusline: dùng CHUNG s:DetectIndentInfo() với autoindent nên hai nơi không
 " bao giờ báo lệch nhau.
 function! s:DetectIndent() abort
-    let l:info = s:DetectIndentInfo()
-
-    if l:info.kind ==# 'mix'
-        return '[mix]'
-    elseif l:info.kind ==# 'tb'
-        return printf('[%dtb]', l:info.unit > 0 ? l:info.unit : &tabstop)
-    elseif l:info.kind ==# 'sp'
-        return printf('[%dsp]', l:info.unit)
-    endif
-
-    return &expandtab ? printf('[%dsp]', &shiftwidth)
-                      \ : printf('[%dtb]', &tabstop)
+    return s:IndentLabel(s:DetectIndentInfo())
 endfunction
 
 function! StatusIndent() abort
-    if get(b:, 'haoz_indent_mixed', 0)
-        return '[mix]'
-    endif
     if exists('b:haoz_indent_unit')
-        return b:haoz_indent_tabs ? printf('[%dtb]', b:haoz_indent_unit)
-                                  \ : printf('[%dsp]', b:haoz_indent_unit)
+        let l:star = get(b:, 'haoz_indent_mixed', 0) ? '*' : ''
+        return b:haoz_indent_tabs
+            \ ? printf('[%dtb%s]', b:haoz_indent_unit, l:star)
+            \ : printf('[%dsp%s]', b:haoz_indent_unit, l:star)
     endif
     let l:tick = get(b:, 'changedtick', 0)
     if get(b:, 'indent_cache_tick', -1) == l:tick
@@ -4911,7 +5102,7 @@ function! s:VimrcManualContent() abort
     call add(l:L, '  • Thứ tự BỐN khối, SÁT nhau không dấu cách: `[CL12:TL431][4sp][systemverilog][V7.54]`')
     call add(l:L, '  • Khối 2 `[<indent>]` — dò từ NỘI DUNG buffer: `[4sp]` = thụt 4 cột bằng dấu cách, `[8tb]` = thụt bằng TAB, `[mix]` = trộn cả hai (mỗi loại >= 10% số dòng có thụt). Khuôn: `<cỡ><tb|sp>`')
     call add(l:L, '  • AUTO-DETECT INDENT (kiểu VSCode): mở file là quét tối đa 400 dòng MỘT LẦN, tự đặt `expandtab`/`noexpandtab` + `tabstop`/ `shiftwidth`/`softtabstop` theo file.  Bỏ qua file md và file không tên.  Tắt: `let g:haoz_autoindent = 0`; đổi số dòng quét: `let g:haoz_autoindent_maxlines = 800`.  Không chạy lại khi gõ.')
-    call add(l:L, '  • (v7.215) `s:DetectIndentInfo()` là NGUỒN DUY NHẤT cho cả autoindent và statusline: (1) bỏ ngưỡng "phải có >= 4 dòng thụt" — file ít dòng thụt trước đây bị bỏ qua nên buffer giữ `tabstop=4` trong khi statusline vẫn báo `[2sp]`; (2) không có delta nào thì lấy bề rộng thụt NHỎ NHẤT đang thấy (file 2 space ra 2, không rơi về 4); (3) chỉ coi là file TAB khi TAB chiếm >= 60% số dòng có thụt — trước đây chỉ cần `tabs > spaces` nên file space lẫn 1 dòng dán kèm TAB bị đổi thành `noexpandtab` + `tabstop=2` (hiện "tab 2 cột", indentLine vẽ vạch sai); (4) `[mix]` chỉ khi cả hai kiểu đều >= 25%. Chẩn đoán: `:HaozIndent` in số dòng TAB/space + quyết định + option buffer.')
+    call add(l:L, '  • (v7.219) THỨ TỰ ƯU TIÊN: (1) **`.editorconfig`** — tìm ngược lên từ thư mục file tới `/`, ghép các section khớp tên file (section sau đè section trước), đọc `indent_style` / `indent_size` / `tab_width`; có file này thì nó THẮNG tất cả. (2) **Auto-detect THIÊN VỀ SPACE**: TAB chỉ được chọn khi số dòng thụt TAB >= 2 lần số dòng thụt space (`g:haoz_indent_tab_ratio`, đặt 1 = đa số đơn thuần); file 50/50 hay 70/30 TAB đều ra space. Bề rộng = DELTA hay gặp nhất khi quét TRẢI ĐỀU CẢ FILE (tối đa `g:haoz_autoindent_maxlines` = 5000 dòng), không có delta thì lấy GCD; file TRỘN vẫn áp theo đa số + dấu `*` (`[2sp*]`). (3) File KHÔNG có dòng nào thụt -> dùng `g:haoz_indent_default` = `''4sp''` (thói quen của bạn). Ép cứng mọi file: `let g:haoz_indent_force = ''4sp''` (mặc định rỗng = không ép). Ép tay 1 buffer: `:IndentSet 4sp` (không gõ gì cũng = 4sp) / `:IndentSet 2sp` / `:IndentSet 4tb`. Chẩn đoán: `:HaozIndent` in số dòng TAB/space, quyết định, `.editorconfig` đọc được và option buffer.')
     call add(l:L, '  • Khối 3 `[<filetype>]` — filetype/syntax của buffer Buffer RỖNG (chưa có nội dung) hiện `[none]`, kể cả khi filetype chỉ là `log` do autocmd đặt mặc định.')
     call add(l:L, '  • Khối 4 `[Vx]` — VERSION của chính file .vimrc này, đọc từ header (`Version  : X.Y`) lúc khởi động -> bump header là statusline tự đổi, không phải sửa thêm chỗ nào. (`g:haoz_vimrc_version`; không đọc được file -> `[V?]`)')
     call add(l:L, '  • Cửa sổ ĐANG FOCUS (`StatusLine`): nền `#001933` = nền statusline của panel WinList (`WinListSLLabel`), chữ `#00ffff` = đúng màu `CursorLineNr` (số hàng của dòng con trỏ đang đứng).')
