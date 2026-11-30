@@ -398,7 +398,7 @@ Không nhảy được thì đứng trong panel chạy `:WinListDiag` — in ra 
 ## 9. Statusline
 
 ```
-~/.vimrc                                    [CL12:TL431][4sp][md][V7.214]
+~/.vimrc                                    [CL12:TL431][4sp][md][V7.215]
 ```
 
 | Khối | Nghĩa |
@@ -424,13 +424,18 @@ Nền đổi theo mode: `#001933` (Normal), cam `#661900` (Insert), xanh lá `#0
 | **Auto-format markdown** | **tắt** | bật: `let g:md_autoformat = 1` |
 | `autoread` của Vim | **tắt** | (để tránh reload liên tục trên NFS) |
 
-**Đo bề rộng thụt (v7.144)** — `s:HaozAutoIndent()` (đặt `shiftwidth` thật) và `s:DetectIndent()` (số hiện trên statusline `[Nsp]`) dùng **cùng một quy tắc**:
+**Đo bề rộng thụt (v7.215)** — `s:HaozAutoIndent()` (đặt `tabstop`/`shiftwidth` thật) và `s:DetectIndent()` (số hiện trên statusline `[Nsp]`) nay gọi **chung một hàm** `s:DetectIndentInfo()`, nên hai nơi không thể lệch nhau:
 
 1. Với mỗi cặp dòng liên tiếp có thụt **tăng**, ghi nhận delta (2–8).
 2. Bề rộng = delta **xuất hiện nhiều nhất**; hoà thì lấy số nhỏ.
 3. Dòng trống **không** cắt mạch so sánh — note `.md` của bạn có dòng trống sau mỗi dòng nội dung, trước đây chính chỗ này làm mất hết delta nên rơi về 2.
+4. **Không có delta nào** (file ngắn, mới 1–2 dòng thụt) → lấy bề rộng thụt **nhỏ nhất** đang thấy. Trước đây autoindent bỏ qua file có dưới 4 dòng thụt nên buffer giữ `tabstop=4` trong khi statusline vẫn báo `[2sp]` — đúng kiểu "file 2 space mà tính ra khác".
+5. File chỉ được coi là thụt **TAB** khi TAB chiếm **≥ 60%** số dòng có thụt. Trước đây chỉ cần `tabs > spaces`, nên file thụt space mà lẫn một dòng dán kèm TAB bị đổi thành `noexpandtab` + `tabstop=2` → cả file hiện như "tab 2 cột" và indentLine (`┆`) vẽ vạch sai.
+6. `[mix]` chỉ hiện khi **cả hai** kiểu đều ≥ 25% số dòng có thụt (trước là 10%).
 
 Trước đây statusline lấy **GCD** của mọi độ thụt: file thụt 4 mà có một dòng 6 (hoặc 2) thì GCD = 2 → báo `[2sp]` trong khi indent thật là 4.
+
+Chẩn đoán khi nghi ngờ: `:HaozIndent` — in số dòng thụt TAB / space, kết quả bộ dò (`kind`, `unit`) và các option buffer đang dùng (`expandtab tabstop shiftwidth softtabstop`, `b:haoz_indent_*`).
 
 **File `.md` và autoread (v7.125)**: mặc định của md (`nowrap`, `shiftwidth=4`) chỉ được đặt **lần đầu** buffer được nạp (`s:MdBufferDefaults()` + cờ `b:haoz_md_defaults`). Trước đây autocmd chạy ở **mọi** `BufReadPost`/`WinEnter` nên sau mỗi lần file bị ghi lại từ ngoài (Claude sửa file chẳng hạn), `wrap` bạn tự bật bị đè về 0. Giờ bật wrap là giữ nguyên qua reload.
 
