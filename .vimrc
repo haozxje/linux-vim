@@ -10,8 +10,8 @@
 
 if has('gui_running')
     autocmd GUIEnter * silent! call system("wmctrl -ir " . v:windowid . " -b add,maximized_vert,maximized_horz")
-    silent! let &guifont     = 'JetBrains Mono NL:h9'
-    silent! let &guifontwide = 'JetBrains Mono NL:h9'
+    silent! let &guifont     = 'JetBrains Mono NL:h10'
+    silent! let &guifontwide = 'JetBrains Mono NL:h10'
 endif
 
 let g:haoz_win_w = get(g:, 'haoz_win_w', 1600)
@@ -77,7 +77,7 @@ set hlsearch
 set encoding=utf-8
 set fileencoding=utf-8
 set termencoding=utf-8
-set guifont=JetBrains\ Mono\ NL\ 9
+set guifont=JetBrains\ Mono\ NL\ 10
 set ignorecase
 set smartcase
 set noautoread
