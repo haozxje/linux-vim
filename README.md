@@ -45,7 +45,7 @@ Sau đó mở **GVim**. Nếu mở bằng `vim` trong terminal thì `.gvimrc` kh
 
 | Phím | Việc |
 |---|---|
-| `wl` | bật/tắt panel **WinList** (danh sách tab/file bên trái) |
+| `wl` | bật/tắt panel **WinList** — đi đôi với panel termlist (v7.241): tắt là tắt cả hai |
 | `Ctrl-B` | bật/tắt **NERDTree** |
 | `Ctrl-Shift-T` | khôi phục tab/cửa sổ vừa đóng (như browser) |
 | `Ctrl-W` | đóng cửa sổ hiện tại (đẩy vào stack để khôi phục) |
@@ -64,12 +64,13 @@ Sau đó mở **GVim**. Nếu mở bằng `vim` trong terminal thì `.gvimrc` kh
 | `Ctrl-C` / `Ctrl-V` / `Ctrl-X` | copy / paste / cut qua clipboard hệ thống |
 | `Ctrl-P` | ẩn/hiện **terminal tích hợp** (một shell duy nhất, ngay lập tức) |
 | `F1` | manual đầy đủ |
+| `F7` | bật/tắt vạch highlight **cột con trỏ** (`cursorcolumn`, mặc định **TẮT**) |
 | `F11` | full màn hình ⇄ cửa sổ 1600×900 ở giữa |
 | `F12` | copy đường dẫn đầy đủ của file đang mở |
 | `:R a --- b` / `:D x` | thay thế / xoá **toàn bộ** chuỗi trong file |
 
 **Terminal tích hợp — `Ctrl-P` (v7.181)** — **một shell duy nhất** (ẩn/hiện, giữ nguyên history + thư mục):
-`Ctrl-P` mở shell trong split dưới (cao 1/3 màn hình, vào Insert mode ngay);
+`Ctrl-P` mở shell trong split dưới (cao 1/4 màn hình, vào Insert mode ngay);
 bấm lần nữa là **ẨN** — thay buffer rỗng vào cửa sổ đó rồi `:close`, nên job vẫn
 chạy mà không còn cửa sổ nào hiện terminal (trước đây dùng `:hide` nên Vim vẫn
 coi đó là một split, WinList liệt kê `tcsh [+]` và buffer bị `[Modified]`). Bấm
@@ -99,6 +100,107 @@ autocmd `WinEnter` tự đưa về Terminal-Job sau 20 ms (gõ được ngay, kh
 `i`). Các mapping chuột trước đây (`<LeftMouse>` → thoát Job, `<LeftRelease>`/
 `<LeftDrag>` → `<Nop>`) đã bị bỏ vì chúng nuốt cú bấm đầu tiên.
 
+**`F8` = đảo focus terminal ⇄ cửa sổ code (v7.227)** — ở Terminal-Job mode Vim
+đưa **chuột cho shell**, nên lăn chuột / kéo thanh trượt không tác dụng lên Vim;
+mà muốn gõ lệnh shell thì buộc phải ở Job mode. `F8` đảo qua lại **hai trạng thái
+đó** (KHÔNG ẩn cửa sổ, khác `Ctrl-P`): đang đứng trong cửa sổ terminal bấm `F8` →
+nhảy về **cửa sổ code đang làm việc** (lăn chuột, kéo thanh trượt, gõ Vim bình
+thường); bấm `F8` lần nữa → nhảy vào cửa sổ terminal và bật **Terminal-Job** ngay,
+không phải bấm `i`. Hàm `HaozTermFocusToggle()`; map ở **Normal / Insert /
+Terminal** mode nên bấm ở đâu cũng được. Chưa có terminal thì `F8` mở luôn.
+
+**Panel terminal riêng + nhiều terminal (v7.229, đặt lại chỗ ở v7.230)** — panel
+**Dải terminal** (v7.247): cửa sổ terminal là **một HÀNG NGANG** (`botright N split`)
+nằm **dưới TẤT CẢ cột split** → `:vs` (Ctrl-\ ) chỉ tách vùng code ở trên, dải
+terminal không bị chia nhỏ. Panel `__TermList__` là **ô TRÁI của chính dải đó**
+(`vertical leftabove new` ngay trong cửa sổ terminal — KHÔNG dùng `vertical
+topleft` vì `topleft` chèn ở mép trái màn hình, đè lên cột WinList). Panel liệt kê **mọi terminal** đang mở (giống WinList
+nhưng chỉ của terminal). **`F9`** (ở mọi mode)
+hoặc **`n`** trong panel = **terminal mới** (shell mới, nhảy vào gõ luôn); trong
+panel: **`Enter` / double-click** = hiện terminal ở dòng đó trong cửa sổ terminal
+(**không** sinh split mới — mỗi terminal chỉ là 1 buffer `:terminal`, cửa sổ
+terminal hiện 1 cái tại một thời điểm), **`r`** = **đặt tên** cho terminal ở dòng
+đó (lưu ở `b:haoz_term_name`, sống qua ẩn/hiện; để trống rồi `Enter` = bỏ tên,
+quay lại title shell tự đặt; tên hiện cả ở statusline cửa sổ terminal),
+**`d`** = đóng hẳn (kill job),
+**`q`** = **đóng riêng panel termlist** (v7.242; ẩn/hiện cả vùng đã có `Ctrl-P`; `d` = kill hẳn terminal, không in trên statusline). Panel đặt `buftype=nofile` nên **WinList
+chính không liệt kê nó** (v7.233: `WinListIsWinList()` / `WinListIsSpecial()` /
+`s:IsPanelBuf()` đều coi `__TermList__` là panel); ẩn/hiện vùng terminal
+(`Ctrl-P`) thì panel đi kèm.
+
+**Cao bằng nhau (v7.235, còn 1/4 từ v7.240)** — panel và cửa sổ terminal **cùng cao 1/4 màn hình**
+(`max([8, lines/4])`); bấm **`Enter` `Enter`** (căn đều) thì `wincmd =` xong
+`s:TermAreaFixHeights()` đưa **cả hai về lại đúng 1/4** đó (panel lấy đúng chiều
+cao của cửa sổ terminal đang có). Thân panel **không in dòng gợi ý phím** nữa —
+statusline panel đã ghi `[termlist] n:new r:name q:quit`, còn
+statusline của panel WinList chính giờ có nhãn `[winlist]` trước `Tabs …`.
+
+**Statusline panel/terminal = y hệt cửa sổ code (v7.251)** — statusline của
+**panel WinList**, **panel termlist** và **cửa sổ terminal** KHÔNG nhúng
+`%#nhóm#` nữa: Vim tự tô `StatusLine` cho cửa sổ **đang focus** và
+`StatusLineNC` (xám) cho cửa sổ khác, đúng như cửa sổ code. (Trước đó nhúng
+nhóm riêng `HaozTermSL` nên Vim luôn vẽ màu đó kể cả khi không focus — đổi màu
+theo focus phải dựa vào `g:statusline_winid`, biến này không có trên Vim cũ.)
+Nội dung: `[winlist] Tabs [1] … 1/1`, `[termlist] n:new r:name q:quit`,
+`[terminal] Ctrl P: toggle termlist+terminal` (đặt tên bằng `r` thì thành `[terminal · tên] Ctrl P: …`).
+
+**Không còn message khi mở terminal (v7.257)** — chuyển sang buffer terminal
+giờ dùng `silent! buffer` (không in `"!/bin/tcsh" [Modified] --No lines in
+buffer--`), và `s:TermWake()` gọi `echo ''` để xoá dòng thông báo còn sót ở đáy
+màn hình.
+
+**Màu thân panel termlist = y hệt nội dung WinList (v7.261–7.266)** — dòng đang
+chọn dùng marker **`>`** như WinList: nền `#003366`, chữ trắng bold
+(`TermListActive` → `WinListActive`), **dấu `>` ĐỎ `#E06C75`**
+(`TermListActiveMark` → `WinListActiveMark`, v7.266 — trước đó `>` không có nhóm
+riêng nên rơi về màu trắng, nhìn khác WinList), **số thứ tự xanh lá trên nền xanh**
+(`TermListActiveNum` → `WinListActiveNum`); dòng thường: số xanh lá
+(`TermListHead` → `WinListNumber`), **tên terminal màu chữ thường — đúng màu tên
+file trong WinList** (`TermListName` → `Normal`, v7.264; trước đây link sang
+`WinListHeader` nên xanh `#61afef`); chữ **`TERMINAL` ở dòng tiêu đề xanh**
+`#61afef` như chữ `Tab`, số lượng `(n)` **vàng** `#e5c07b` (`TermListHeader` →
+`WinListHeader`, `TermListHeaderNum` → `WinListSplitCnt` — đúng nhóm `[N splits]`);
+dòng gợi ý `(chưa có terminal)` hồng mờ (`TermListHint` → `WinListTerminalDim`,
+đúng vai trò dòng `(shell)`).
+Khớp bằng chữ `TERMINAL` chứ không dựa ký tự `▸/▶` (tránh lệch charset), và
+`s:TermBufs()` bổ sung buffer terminal mà `term_list()` bỏ sót (job đã thoát) để
+dòng active luôn có marker + nền xanh.
+
+**Tên terminal trong termlist = xanh (v7.256)** — dòng thường: số thứ tự xanh lá
+(`TermListHead` → `WinListNumber`) + **tên terminal xanh** `#61afef`
+(`TermListName` → `WinListHeader`, đúng màu chữ `Tab` trong WinList). Dùng
+`nextgroup=` vì `\zs` không hoạt động trong `:syntax match`; dòng đang chọn vẫn
+giữ nguyên nền xanh `WinListActive`.
+
+**Dòng active của termlist có nền xanh (v7.254)** — nhóm `TermListActive` phải
+**LINK** sang `WinListActive` (nền `#003366`); link này từng bị xoá khi dọn code
+nên dòng đang chọn không có màu. Nay `s:TermListColors()` nối lại 3 link
+(`TermListActive`/`TermListHeader`/`TermListHint`) và tự nối lại sau mỗi
+`ColorScheme`.
+
+**Kích thước panel termlist (v7.253)** — panel **cao đúng bằng cửa sổ terminal**
+(1/4 màn hình) và **rộng đúng bằng cột WinList**; bấm **`Enter` `Enter`** (căn
+đều) thì `s:TermAreaFixHeights()` canh lại cả cao lẫn rộng, nên panel không bị
+lệch cỡ sau khi kéo vạch chia.
+
+**Dòng active không bị xám (v7.244)** — panel termlist TẮT `cursorline`: `CursorLine` (`#363636`) đè lên nền xanh `WinListActive` (`#003366`) của dòng đang chọn, nên sau khi bấm chuột chọn terminal dòng đó bị xám. Focus đã được hiện bằng statusline sakura/xám nên không cần cursorline.
+
+**Tên terminal trong WinList = hồng sakura (v7.230)** — dòng `[terminal]` (và
+dòng `(shell)` ngay dưới) trong **WinList chính** đổi từ chữ xám/trắng sang
+**hồng sakura** `#ffb7c5` (cterm `218`), dòng đang active giữ nguyên nền xanh
+`#003366` của `WinListActive` chỉ đổi màu chữ; dòng `(shell)` dùng sắc nhạt hơn
+`#c78d99` (cterm `175`) + italic. Nhóm màu: `WinListTerminal`,
+`WinListTermActive`, `WinListTerminalDim` (khai báo trong `WinListSetupHighlight()`,
+rule `syntax match` nằm cuối `WinListApplySyntax()` để thắng ở cùng cột bắt đầu).
+
+**Backspace trong terminal (v7.228)** — GVim gửi phím Backspace cho job dưới
+dạng `0x08` (`^H`); shell readline nhận cả `^H` lẫn `^?` nhưng app chạy **raw
+mode** (`claude`, `fzf`, `less`, node/ink) thường **chỉ hiểu `0x7f`** → bấm
+Backspace như không bấm. Vá bằng `tnoremap <expr> <BS> nr2char(127)`: chỉ áp dụng
+khi đang gõ **trong** terminal, Normal/Insert mode của Vim không đổi. App nào lại
+cần `^H` thì `:let g:haoz_term_bs_ctrl_h = 1`. Kiểm tra nhanh: chạy `cat -v` trong
+terminal rồi bấm Backspace — ra `^?` = `0x7f` (đúng), ra `^H` = `0x08`.
+
 **Độ trễ (v7.177)**: ẩn **7 ms**, hiện lại **16 ms**; lần mở ĐẦU TIÊN ~280 ms là
 thời gian shell khởi động (`.cshrc` của bạn dựng prompt màu rất nặng) — các lần
 sau dùng lại đúng shell đó nên không phải trả giá này. Đã bỏ `redraw` cưỡng bức
@@ -109,11 +211,11 @@ Vim ≥ 8.0.1795); bản cũ hơn thì chỉ báo lỗi, không treo. Muốn **�
 
 ### 2.1 Toàn bộ phím tắt — sinh từ `maplist()` của chính config
 
-Danh sách dưới đây **sinh tự động từ mapping đang sống** (v7.224, 2026-11-30): bỏ mapping `<buffer>` của panel / cửa sổ F1 / terminal và `<Plug>` nội bộ của plugin. Trong GVim, **`F1`** (mục `▶ TOÀN BỘ PHÍM TẮT`) và **`:HaozKeys`** in lại y nguyên danh sách này — sửa phím trong `.vimrc` thì hai chỗ đó tự đúng, không phải chép tay. Bảng ở đây chỉ để đọc offline.
+Danh sách dưới đây **sinh tự động từ mapping đang sống** (v7.266, 2026-12-03): bỏ mapping `<buffer>` của panel / cửa sổ F1 / terminal và `<Plug>` nội bộ của plugin. Trong GVim, **`F1`** (mục `▶ TOÀN BỘ PHÍM TẮT`) và **`:HaozKeys`** in lại y nguyên danh sách này — sửa phím trong `.vimrc` thì hai chỗ đó tự đúng, không phải chép tay. Bảng ở đây chỉ để đọc offline.
 
-Tổng **118 mapping**: NORMAL 69 · VISUAL / SELECT 22 · INSERT 17 · CMD-LINE 1 · TERMINAL 9.
+Tổng **127 mapping**: NORMAL 72 · VISUAL / SELECT 22 · INSERT 20 · CMD-LINE 1 · TERMINAL 12.
 
-#### NORMAL (69 phím)
+#### NORMAL (72 phím)
 
 | Phím | Việc |
 |---|---|
@@ -184,6 +286,7 @@ Tổng **118 mapping**: NORMAL 69 · VISUAL / SELECT 22 · INSERT 17 · CMD-LINE
 | `<C-A>` | `ggVG` |
 | `<F12>` | `:call CopyFullPath()<CR>` |
 | `<F5>` | `:edit!<CR>` |
+| `<F7>` | `:call HaozToggleCursorColumn()<CR>` |
 | `<C-Bslash>` | `:vs<CR><C-w>w` |
 | `<C-N>` | `:tabnew<CR>` |
 
@@ -242,7 +345,7 @@ Tổng **118 mapping**: NORMAL 69 · VISUAL / SELECT 22 · INSERT 17 · CMD-LINE
 |---|---|
 | `<C-V>` | `<C-r>+` |
 
-#### TERMINAL (9 phím)
+#### TERMINAL (12 phím)
 
 | Phím | Việc |
 |---|---|
@@ -255,6 +358,9 @@ Tổng **118 mapping**: NORMAL 69 · VISUAL / SELECT 22 · INSERT 17 · CMD-LINE
 | `<C-Up>` | `<C-\><C-n>:tabprevious<CR>` |
 | `<C-Down>` | `<C-\><C-n>:tabnext<CR>` |
 | `<C-P>` | `<C-\><C-n>:call HaozTermToggle()<CR>` |
+| `<F8>` | `<C-\><C-n>:call HaozTermFocusToggle()<CR>` |
+| `<BS>` | `nr2char(127)` |
+| `<F9>` | `<C-\><C-n>:call HaozTermNew()<CR>` |
 
 ---
 
@@ -294,6 +400,8 @@ Chỉ có 1 cửa sổ code thì `Ctrl-Enter` không làm gì (không còn gì �
 
 `:ClosedInfo` in ra 2 ngăn xếp (tab / file) + danh sách Tab-ID để chẩn đoán.
 
+**Rời Insert khi đổi tab / split (v7.265)** — đang Insert trong cửa sổ code mà bấm chuột sang **tab khác** (thanh tab) hay sang **split khác** thì tự về Normal mode, không gõ nhầm vào file khác (trước đây Vim giữ nguyên Insert ở cửa sổ mới). Cài bằng autocmd `TabEnter` + `WinEnter` → `:stopinsert`, đúng lệnh Vim dành cho việc này (`:h :stopinsert` — "works like typing `Esc` in Insert mode", ví dụ trong help cũng là `au BufEnter scratch stopinsert`); không phải Insert thì lệnh không làm gì nên Normal / Terminal-Job / cửa sổ panel không bị đụng. Thoát Insert cũng là lúc autosave ghi buffer vừa rời. Các chỗ nội bộ tự nhảy cửa sổ đều dùng `noautocmd` nên panel refresh / autosave không kích hoạt 2 event này.
+
 **Nhãn tab có `[M]` NGAY KHI ĐANG INSERT (v7.225)** — nhãn tab (`guitablabel` → `GuiTabLabel()`) dùng cache `s:tablabel_cache`; trước đây cache chỉ được làm mới bởi `TextChanged` (Normal), `InsertLeave`, `BufWritePost` nên **đang gõ trong Insert thì tab chưa có `[M]`** (chậm hơn cả panel WinList). Giờ `s:UpdateCurrentTabLabel()` chạy thêm ở **`TextChangedI`**: vừa gõ ký tự đầu là nhãn tab đổi, và vì chỉ tính lại **đúng tab đang đứng** nên gần như không tốn gì. Panel WinList vẫn gộp theo `g:winlist_patch_insert_ms` (250 ms) nên hai chỗ không còn lệch nhau lâu.
 
 **`[M]` còn sót sau khi thoát Insert (v7.226)** — bẫy của Vim: **autocmd mặc định KHÔNG `nested`**, nên `:write` chạy bên trong autocmd (autosave ở `InsertLeave`, `BufLeave`, `TabLeave`, `FocusLost`…) **bị chặn `BufWritePost`**. Hệ quả: panel WinList đúng (nó đọc trạng thái sống) nhưng nhãn tab vẫn `[M]` dù file đã ghi xong, cho tới sự kiện tab/buffer kế tiếp. Vá 2 lớp:
@@ -310,6 +418,8 @@ Chỉ có 1 cửa sổ code thì `Ctrl-Enter` không làm gì (không còn gì �
 - **WinList** luôn hiện ở cột trái, liệt kê **mọi tab** và các file trong tab đó (dấu `>` = cửa sổ đang active), có kích thước mặc định **50 cột** (`g:winlist_width`, 15–60).
 - **NERDTree** mở ở nửa dưới cột trái; khi NERDTree mở, cả cột rộng **78 cột** (chừa ≥ 20 cột cho cửa sổ code).
 - Dưới mỗi tên file có dòng **đường dẫn**. Mặc định rút gọn còn 5 thành phần cuối (`…/trunk/verification/switch/tests/phase_soc`). Muốn hiện **đầy đủ** (cả tên file, `~` thay cho `$HOME`): `let g:winlist_full_path = 1` (mặc định `0`). Panel có wrap nên đường dẫn dài tự xuống dòng, không bị cắt.
+- **Terminal mang số `0` và đứng ĐẦU khối tab (v7.264)** — `> 0: [terminal]` + dòng `(shell)` in trước mọi file; các file vẫn đánh số `1`, `2`, `3`… (trước đây terminal nằm cuối và ăn mất một số của file). Mỗi tab chỉ mở được **một** cửa sổ terminal (dải terminal là một hàng ngang) nên terminal **không chiếm số của file** và **không tính vào `[N splits]`** trên header — `[1 split]` = đúng 1 file dù panel liệt kê cả terminal. `Enter`/double-click vào dòng `0: [terminal]` vẫn nhảy sang cửa sổ terminal (nhánh riêng ở đầu `WinListJump()`).
+- **Panel KHÔNG vào được Insert mode (v7.264)** — WinList và termlist là buffer `nofile` chỉ để xem; vào Insert ở đó chỉ sinh `E21: Cannot make changes, 'modifiable' is off`. `s:PanelLockInsert()` map `<buffer>` các phím **mở Insert** (`i I a A o O R gR s S c C gi gI`) sang `<Nop>` — phạm vi buffer nên mạnh hơn `<Nop>` toàn cục của `.gvimrc`, và chạy cả trong `vim`. `<CR>`, `<LeftMouse>`, `<2-LeftMouse>` (và `n r d q` của termlist) **không bị đụng** → double-click / `Enter` vẫn nhảy đích. Lưới an toàn cho đường khác (`:startinsert`, plugin): autocmd `InsertEnter` → `:stopinsert`.
 
 | Phím | Việc |
 |---|---|
@@ -373,7 +483,7 @@ bớt** thay vì xuống dòng (trước đây kéo panel hẹp là header wrap 
 **Công tắc tổng `g:winlist_enabled` (v7.171)** — `wl` vừa ẩn/hiện panel vừa bật/tắt
 toàn bộ tính năng WinList:
 
-- `wl` khi panel đang mở → ẩn panel **và** `g:winlist_enabled = 0`: tab mới
+- `wl` khi panel đang mở → ẩn panel **và** panel termlist (đi đôi, v7.241) **và** `g:winlist_enabled = 0`: tab mới
   **không** tự dựng panel, mọi `WinListRefresh*` bỏ qua ngay từ đầu (không tốn
   gì), double-click/`Enter` không còn gì để bấm. Trạng thái này là để đưa config
   cho người **không dùng panel**.
@@ -443,15 +553,20 @@ Không nhảy được thì đứng trong panel chạy `:WinListDiag` — in ra 
 ## 9. Statusline
 
 ```
-~/.vimrc                                    [CL12:TL431][4sp][md][V7.226]
+[12:431-4sp-md-V7.236] ~/.vimrc
 ```
 
-| Khối | Nghĩa |
+Khối `[…]` đứng **trước tên file** (v7.236 — đồng bộ với `[winlist] Tabs …` của
+panel WinList và `【termlist】 …` của panel terminal; trước đây khối bị căn phải).
+
+Bốn mục nằm trong **một cặp ngoặc**, cách nhau bằng dấu `-` (v7.229; trước đây là 4 khối rời sát nhau `[CL12:TL431][4sp][md][V7.226]`):
+
+| Mục | Nghĩa |
 |---|---|
-| `[CL<dòng>:TL<tổng>]` | dòng hiện tại / tổng số dòng buffer |
-| `[<cỡ><tb\|sp>]` | indent dò từ nội dung: `4sp` = 4 dấu cách, `8tb` = tab, `mix` = trộn |
-| `[<filetype>]` | filetype/syntax (`[none]` nếu buffer rỗng) |
-| `[Vx]` | version của `.vimrc`, đọc từ header lúc khởi động |
+| `<dòng>:<tổng>` | dòng hiện tại / tổng số dòng buffer (chỉ số, không ghi `CL`/`TL`) |
+| `<cỡ><tb\|sp>` | indent dò từ nội dung: `4sp` = 4 dấu cách, `8tb` = tab, `mix` = trộn |
+| `<filetype>` | filetype/syntax (`none` nếu buffer rỗng) |
+| `Vx` | version của `.vimrc`, đọc từ header lúc khởi động |
 
 Cửa sổ **đang focus** (`StatusLine`): nền `#001933` — đúng nền statusline của panel WinList (`WinListSLLabel`), chữ `#00ffff` — đúng màu `CursorLineNr` (số hàng của dòng con trỏ đang đứng). Cửa sổ **không focus** (`StatusLineNC`): chữ xám `#6c6c6c` trên nền `#1c1c1c` — mờ hẳn, nhìn là biết cửa sổ nào đang làm việc.
 
