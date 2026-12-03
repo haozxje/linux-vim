@@ -1,6 +1,6 @@
 " ╔══════════════════════════════════════════════════════════════════════════╗
 " ║  Author   : haozxje                                                      ║
-" ║  Version  : 7.270                                                        ║
+" ║  Version  : 7.271                                                        ║
 " ║  Modified : 2026-12-03                                                   ║
 " ║  Desc     : Personal GVIM configuration — themes, keymaps, WinList       ║
 " ║             (always-on) + on-demand NERDTree, statusline with            ║
@@ -1008,17 +1008,26 @@ let s:haoz_sl_fg     = '#00ffff'
 let s:haoz_sl_bg     = '#001933'
 let s:haoz_sl_insbg  = '#661900'
 let s:haoz_sl_repbg  = '#006619'
+let s:haoz_sl_pink   = '#ffb7c5'
 
 function! s:StatusLineColors() abort
     silent! execute 'highlight StatusLine   guifg=' . s:haoz_sl_fg . ' guibg=' . s:haoz_sl_bg
     silent! highlight StatusLineNC guifg=#6c6c6c guibg=#1c1c1c
     silent! highlight link StatusLinePos StatusLine
 
-    " Cửa sổ TERMINAL dùng nhóm riêng StatusLineTerm/StatusLineTermNC (GVim cho
-    " nó nền xanh lá mặc định). Link sang StatusLine để đồng bộ tuyệt đối:
-    " cùng nền #001933, cùng chữ #00ffff, và tự đổi màu theo mode (cam/xanh lá).
-    silent! highlight! link StatusLineTerm   StatusLine
-    silent! highlight! link StatusLineTermNC StatusLineNC
+    " (v7.271) Cửa sổ TERMINAL dùng nhóm riêng StatusLineTerm/StatusLineTermNC
+    " (GVim cho nó nền xanh lá mặc định). Đang FOCUS -> chữ HỒNG SAKURA
+    " #ffb7c5 (yêu cầu 2026-12-03), nền giữ #001933; không focus -> xám y như
+    " StatusLineNC. KHÔNG link sang StatusLine/StatusLineNC nữa (bản cũ link
+    " nên chữ là xanh #00ffff) — Vim tự chọn nhóm nào theo focus.
+    " Khai báo ĐỦ `term=`/`cterm=` để không thừa hưởng thuộc tính mặc định của
+    " Vim cho cặp nhóm này (`term=bold,reverse`, `ctermbg=2`) — chỉ ảnh hưởng
+    " `vim` chạy trong terminal, GVim dùng guifg/guibg ở trên.
+    silent! execute 'highlight StatusLineTerm   guifg=' . s:haoz_sl_pink
+        \ . ' guibg=' . s:haoz_sl_bg
+        \ . ' term=bold cterm=bold ctermfg=218 ctermbg=17 gui=bold'
+    silent! highlight StatusLineTermNC guifg=#6c6c6c guibg=#1c1c1c
+        \ term=NONE cterm=NONE ctermfg=59 ctermbg=235 gui=NONE
 endfunction
 call s:StatusLineColors()
 
@@ -5708,8 +5717,8 @@ function! s:VimrcManualContent() abort
     call add(l:L, '  • `F12`  Copy full file path to clipboard')
     call add(l:L, '  • `<C-P>` ẨN/HIỆN terminal tích hợp (một shell duy nhất): mở trong split dưới (1/4 màn hình), bấm lần nữa là ẩn (job vẫn chạy), mở lại đúng shell đó. Cần `+terminal` (`:echo has(''terminal'')` = 1). Đóng hẳn: `<C-\><C-N>` rồi `:bwipeout!`.')
     call add(l:L, '  • `<F8>` ĐẢO Job ⇄ Normal, Ở LẠI CỬA SỔ TERMINAL (v7.270 — trước đây F8 nhảy về cửa sổ code, bạn haozxje đổi lại): đang gõ trong terminal (Terminal-Job) bấm `<F8>` -> Terminal-Normal nhưng VẪN đứng trong cửa sổ terminal (lăn chuột, kéo thanh trượt, di chuyển/yank được — ở Job mode Vim đưa chuột cho shell nên cuộn không ăn); bấm `<F8>` lần nữa -> bật lại Terminal-Job ngay, không phải bấm `i`; còn đang ở cửa sổ code/panel thì `<F8>` nhảy VÀO cửa sổ terminal + Job như cũ. RA cửa sổ code: `<C-w>` rồi `<C-w>`, hoặc chuột, hoặc `<M-Left/Right>`. Hàm `HaozTermFocusToggle()` chỉ map cho Normal/Insert; `tnoremap <F8>` chỉ gửi `<C-\><C-n>` (gọi hàm thì hàm bật Job trở lại ngay).')
-    call add(l:L, '  • PANEL TERMINAL RIÊNG (kiểu WinList) + NHIỀU TERMINAL: DẢI TERMINAL (v7.247): cửa sổ terminal là MỘT HÀNG NGANG (`botright N split`) nằm DƯỚI TẤT CẢ cột split -> `:vs` chỉ tách vùng code ở trên, dải terminal không bị chia nhỏ; panel `__TermList__` là ô TRÁI của chính dải đó (`vertical leftabove new` NGAY TRONG cửa sổ terminal — KHÔNG dùng `vertical topleft` vì `topleft` chèn ở mép trái màn hình, đè lên cột WinList). Panel cũng KHÔNG hiện thành dòng trong WinList chính (v7.233: `WinListIsWinList()`/`WinListIsSpecial()`/`s:IsPanelBuf()` đều coi `__TermList__` là panel). Mở terminal mới bằng `<F9>` (mọi mode) hoặc `n` trong panel — MỖI terminal là MỘT buffer `:terminal`, cửa sổ terminal chỉ hiện 1 cái tại một thời điểm nên KHÔNG sinh thêm split, layout không bung. GIỐNG WINLIST (v7.239): dòng đang hiện được ĐỆM space hết bề ngang panel nên nền xanh `WinListActive` phủ kín cả hàng (không chỉ hết chữ), panel TẮT `cursorline` (v7.244: CursorLine xám đè nền xanh của dòng active), dòng đang chọn dùng marker `>` + nhóm `TermListActive` = LINK sang `WinListActive` (nền `#003366`, chữ trắng bold; dấu `>` ĐỎ `#E06C75` = `TermListActiveMark` → `WinListActiveMark`, v7.266 — trước đây `>` rơi về màu trắng nên khác WinList; số thứ tự = `TermListActiveNum` → `WinListActiveNum`, xanh trên nền xanh), dòng thường: số thứ tự xanh lá (`TermListHead` → `WinListNumber`), TÊN terminal `#ffffff` BOLD — ĐÚNG như tên file ĐANG CHỌN của WinList (`TermListName`, v7.268; trước đây hoặc xanh `#61afef` (link `WinListHeader`) hoặc chìm vào nền (link `Normal` từ v7.264)), và chữ `TERMINAL` ở dòng tiêu đề cũng xanh `#61afef` (`TermListHeader` → `WinListHeader`, số lượng `(n)` VÀNG `TermListHeaderNum` → `WinListSplitCnt` — đúng nhóm `[N splits]` của WinList, v7.264) — dùng `nextgroup` vì `\zs` không chạy trong `:syntax match`; các link này ở `s:TermListColors()`, tự nối lại sau `ColorScheme` (v7.254/7.256), và CON TRỎ TỰ RỜI PANEL — vào panel bằng chuột mà không làm gì thì sau `g:termlist_refocus_ms` (mặc định 2000ms) tự về cửa sổ terminal + bật Terminal-Job (`s:TermListRefocusSoon()`; đang Insert/Visual/command-line như lúc bấm `r` thì không nhảy). KÍCH THƯỚC (v7.253): dải terminal cao `max([8, lines/4])` = 1/4 màn hình, panel termlist CAO đúng bằng cửa sổ terminal + RỘNG đúng bằng cột WinList; bấm `Enter` `Enter` (căn đều) thì `wincmd =` xong `s:TermAreaFixHeights()` canh lại CẢ cao lẫn rộng cho panel. Statusline panel viết ngắn `n:new r:name q:quit` (bỏ tiền tố 【termlist】 vì panel hẹp, chữ dài bị Vim cắt từ bên trái). Thân panel KHÔNG in dòng gợi ý phím nữa (đã có trên statusline của panel). Trong panel: `<CR>`/double-click = hiện terminal ở dòng đó, `r` = ĐẶT TÊN cho terminal ở dòng đó (tên lưu ở buffer variable `b:haoz_term_name`, sống qua ẩn/hiện; để trống rồi Enter = bỏ tên, quay lại title shell tự đặt; tên cũng hiện ở statusline cửa sổ terminal), `d` = đóng hẳn (kill job), `q` = ĐÓNG riêng panel termlist (ẩn/hiện cả vùng đã có `<C-P>`, v7.242). Panel đặt `buftype=nofile` nên WinList chính KHÔNG liệt kê nó.')
-    call add(l:L, '  • STATUSLINE của panel WinList / panel termlist / cửa sổ terminal (v7.251): KHÔNG nhúng `%#nhóm#` nữa — Vim tự tô `StatusLine` cho cửa sổ ĐANG FOCUS và `StatusLineNC` (xám) cho cửa sổ khác, Y HỆT statusline của cửa sổ code. Trước đây nhúng nhóm riêng (HaozTermSL…) nên Vim luôn vẽ màu đó kể cả khi không focus, và `g:statusline_winid` không có trên Vim cũ. Đổi màu = đổi `StatusLine`/`StatusLineNC` (hàm `s:StatusLineColors()`).')
+    call add(l:L, '  • PANEL TERMINAL RIÊNG (kiểu WinList) + NHIỀU TERMINAL: DẢI TERMINAL (v7.247): cửa sổ terminal là MỘT HÀNG NGANG (`botright N split`) nằm DƯỚI TẤT CẢ cột split -> `:vs` chỉ tách vùng code ở trên, dải terminal không bị chia nhỏ; panel `__TermList__` là ô TRÁI của chính dải đó (`vertical leftabove new` NGAY TRONG cửa sổ terminal — KHÔNG dùng `vertical topleft` vì `topleft` chèn ở mép trái màn hình, đè lên cột WinList). Panel cũng KHÔNG hiện thành dòng trong WinList chính (v7.233: `WinListIsWinList()`/`WinListIsSpecial()`/`s:IsPanelBuf()` đều coi `__TermList__` là panel). Mở terminal mới bằng `<F9>` (mọi mode) hoặc `n` trong panel — MỖI terminal là MỘT buffer `:terminal`, cửa sổ terminal chỉ hiện 1 cái tại một thời điểm nên KHÔNG sinh thêm split, layout không bung. GIỐNG WINLIST (v7.239): dòng đang hiện được ĐỆM space hết bề ngang panel nên nền xanh `WinListActive` phủ kín cả hàng (không chỉ hết chữ), panel TẮT `cursorline` (v7.244: CursorLine xám đè nền xanh của dòng active), dòng đang chọn dùng marker `>` + nhóm `TermListActive` (nền `#003366`, chữ trắng KHÔNG bold — v7.271, trước đây link `WinListActive` nên bold; dấu `>` ĐỎ `#E06C75` = `TermListActiveMark` → `WinListActiveMark`, v7.266 — trước đây `>` rơi về màu trắng nên khác WinList; số thứ tự = `TermListActiveNum` TRẮNG trên nền xanh, cũng KHÔNG bold — v7.271, trước đây link `WinListActiveNum` nên xanh lá), dòng thường: số thứ tự xanh lá (`TermListHead` → `WinListNumber`), TÊN terminal `#ffffff` KHÔNG bold — ĐÚNG như tên file ở DÒNG THƯỜNG của WinList (`TermListName`; v7.271 bỏ bold — trước đó v7.268 đặt `#ffffff` BOLD nên đậm hơn WinList, xưa hơn thì xanh `#61afef` (link `WinListHeader`) hoặc chìm vào nền (link `Normal` từ v7.264)); DÒNG ĐANG CHỌN cũng KHÔNG bold (v7.271 — `TermListActive` không còn link `WinListActive`), chỉ khác dòng thường ở NỀN XANH + dấu `>`, và chữ `TERMINAL` ở dòng tiêu đề cũng xanh `#61afef` (`TermListHeader` → `WinListHeader`, số lượng `(n)` VÀNG `TermListHeaderNum` → `WinListSplitCnt` — đúng nhóm `[N splits]` của WinList, v7.264) — dùng `nextgroup` vì `\zs` không chạy trong `:syntax match`; các link này ở `s:TermListColors()`, tự nối lại sau `ColorScheme` (v7.254/7.256), và CON TRỎ TỰ RỜI PANEL — vào panel bằng chuột mà không làm gì thì sau `g:termlist_refocus_ms` (mặc định 2000ms) tự về cửa sổ terminal + bật Terminal-Job (`s:TermListRefocusSoon()`; đang Insert/Visual/command-line như lúc bấm `r` thì không nhảy). KÍCH THƯỚC (v7.253): dải terminal cao `max([8, lines/4])` = 1/4 màn hình, panel termlist CAO đúng bằng cửa sổ terminal + RỘNG đúng bằng cột WinList; bấm `Enter` `Enter` (căn đều) thì `wincmd =` xong `s:TermAreaFixHeights()` canh lại CẢ cao lẫn rộng cho panel. Statusline panel viết ngắn `n:new r:name q:quit` (bỏ tiền tố 【termlist】 vì panel hẹp, chữ dài bị Vim cắt từ bên trái). Thân panel KHÔNG in dòng gợi ý phím nữa (đã có trên statusline của panel). Trong panel: `<CR>`/double-click = hiện terminal ở dòng đó, `r` = ĐẶT TÊN cho terminal ở dòng đó (tên lưu ở buffer variable `b:haoz_term_name`, sống qua ẩn/hiện; để trống rồi Enter = bỏ tên, quay lại nhãn mặc định `[terminal - N]` (N = số thứ tự trong panel, v7.271 — trước đây lấy title do shell tự đặt); tên này hiện Y HỆT ở panel và ở STATUSLINE CỬA SỔ TERMINAL (`[terminal - N]` hoặc tên đặt tay, qua `HaozTermTitle()`), vì hai nơi dùng chung `s:TermLabel()`), `d` = đóng hẳn (kill job), `q` = ĐÓNG riêng panel termlist (ẩn/hiện cả vùng đã có `<C-P>`, v7.242). Panel đặt `buftype=nofile` nên WinList chính KHÔNG liệt kê nó.')
+    call add(l:L, '  • STATUSLINE của panel WinList / panel termlist / cửa sổ terminal (v7.251, cập nhật v7.271): KHÔNG nhúng `%#nhóm#` — Vim tự tô `StatusLine` cho cửa sổ ĐANG FOCUS và `StatusLineNC` (xám) cho cửa sổ khác, Y HỆT statusline của cửa sổ code. Trước đây nhúng nhóm riêng (HaozTermSL…) nên Vim luôn vẽ màu đó kể cả khi không focus, và `g:statusline_winid` không có trên Vim cũ. Đổi màu = đổi `StatusLine`/`StatusLineNC` (hàm `s:StatusLineColors()`). HAI NGOẠI LỆ v7.271 (yêu cầu 2026-12-03: chữ statusline khi FOCUS đổi sang ĐỎ SAKURA `#ffb7c5`): (1) CỬA SỔ TERMINAL dùng cặp nhóm riêng của Vim `StatusLineTerm` / `StatusLineTermNC` — focus = chữ hồng sakura trên nền `#001933`, không focus = xám `#6c6c6c` trên `#1c1c1c`; (2) PANEL termlist là buffer `buftype=nofile` nên Vim KHÔNG dùng `StatusLineTerm` cho nó -> statusline của panel nhúng `%#TermListSL#` và `s:TermListSLFocus()` đổi màu CHÍNH NHÓM ĐÓ theo focus (autocmd `WinEnter`/`WinLeave` của augroup `HaozTermList`, đặt lại sau `ColorScheme` vì `hi clear` xoá màu), nên không tái phạm lỗi "luôn vẽ màu của nhóm kể cả khi không focus".')
     call add(l:L, '  • `<BS>` (ĐANG GÕ TRONG TERMINAL) ép gửi `0x7f`: GVim gửi Backspace cho job là `0x08` (`^H`), app raw mode (`claude`, `fzf`, `less`, node/ink) thường chỉ hiểu `0x7f` nên bấm như không bấm. App nào cần `^H` thì `:let g:haoz_term_bs_ctrl_h = 1`. Kiểm tra byte: chạy `cat -v` trong terminal rồi bấm Backspace — `^?` = 0x7f (đúng), `^H` = 0x08.')
     call add(l:L, '  • BÔI ĐEN LÀ COPY LUÔN (v7.269): mặc định GVim/X11 chỉ ghi vùng chọn vào `*` (PRIMARY), KHÔNG vào `+` (CLIPBOARD) — nên `<C-v>` dán từ `+` không thấy gì. Cờ `P` của `''guioptions''` (= `autoselectplus`, Vim >= 8.2.4602) làm đúng việc đó; bản cũ hơn thì `s:SelSyncSoon()` (autocmd `CursorMoved`) chép `*` -> `+` sau khi NGỪNG di chuột ~120ms. Chỉ chạy khi đang bôi đen, không poll định kỳ. Tắt: `:set guioptions-=P` / `:let g:haoz_sel_sync = 0`.')
     call add(l:L, '  • `<C-v>` DÁN VÀO TERMINAL (v7.268): trước đây `<C-v>` đi thẳng vào shell thành `^V` (quoted-insert của readline) nên "không dán được". `tnoremap <C-v> <C-w>"+` dùng cú pháp RIÊNG của Vim để đưa register vào job (`CTRL-W "`, `:h t_CTRL-W_quote`) — chạy ngay khi đang Terminal-Job, không phải thoát ra Normal rồi quay lại; lấy từ `+` = clipboard hệ thống. `<C-S-v>` map y hệt. Copy thì xem `<F6>`.')
@@ -5850,8 +5859,10 @@ function! s:TermSetupWindow(buf) abort
     " toàn màn hình. Muốn dùng terminal thì đã tự vào Job mode (WinEnter).
     nnoremap <silent> <buffer> <2-LeftMouse>  <Nop>
     nnoremap <silent> <buffer> <C-LeftMouse>  <Nop>
-    " statusline: để Vim tự tô StatusLine (focus) / StatusLineNC (không focus)
-    setlocal statusline=\ [terminal%{HaozTermTitle()}]\ Ctrl\ P:\ toggle\ termlist+terminal
+    " statusline: Vim tự tô theo FOCUS — cửa sổ terminal dùng cặp nhóm riêng
+    " `StatusLineTerm` / `StatusLineTermNC` (định nghĩa trong
+    " `s:StatusLineColors()`: focus = chữ HỒNG SAKURA #ffb7c5, không = xám).
+    setlocal statusline=\ [%{HaozTermTitle()}]\ Ctrl\ P:\ toggle\ termlist+terminal
     " (v7.268) bật đồng hồ theo dõi shell vừa hiện — gõ `exit` là dọn dải terminal
     call s:TermExitWatch()
 endfunction
@@ -6166,34 +6177,65 @@ let s:tlist_name    = '__TermList__'
 let s:tlist_width   = 22
 let s:term_last_buf = -1
 
-" Nền statusline của PANEL terminal + CỬA SỔ terminal — hoạt động GIỐNG
-" statusline của WinList: CHỈ khi cửa sổ ĐANG FOCUS mới có nền hồng sakura
-" `#ffb7c5` + chữ xanh `#00ffff` (đúng cặp màu `WinListSLLabel`); không focus
-" thì xám `#6c6c6c` trên `#1c1c1c` y như `StatusLineNC` (v7.243).
+" Statusline của PANEL terminal + CỬA SỔ terminal (v7.271): cửa sổ ĐANG FOCUS
+" có CHỮ HỒNG SAKURA `#ffb7c5` trên nền `#001933`; không focus thì xám
+" `#6c6c6c` trên `#1c1c1c` y như `StatusLineNC`. Cửa sổ terminal do Vim tự lo
+" (`StatusLineTerm` / `StatusLineTermNC`), panel termlist do `s:TermListSLFocus()`.
 " Nhóm màu của panel termlist — LINK sang nhóm của WinList để luôn cùng bộ
 " màu (dòng active = nền xanh `WinListActive`). Đăng ký lại mỗi lần đổi
 " colorscheme vì colorscheme có thể xoá link. (v7.254: link này từng bị mất
 " khi dọn code -> dòng đang chọn của termlist không có nền xanh.)
 " v7.264: nội dung termlist dùng ĐÚNG bảng màu của nội dung WinList — số thứ
 " tự xanh lá, TÊN terminal màu chữ thường (như tên file), số lượng `(n)` vàng
-" (như `[N splits]`), dòng gợi ý hồng mờ (như `(shell)`).
+" (như `[N splits]`), dòng gợi ý hồng mờ (như `(shell)`). v7.271: dòng ĐANG
+" CHỌN thì cả số lẫn tên đều TRẮNG (số trước đây xanh lá).
+" (v7.271) Statusline của PANEL termlist đổi màu theo FOCUS, giống cách Vim
+" tự chọn `StatusLine` / `StatusLineNC`: panel là buffer `buftype=nofile` nên
+" Vim KHÔNG dùng nhóm `StatusLineTerm` (nhóm đó chỉ dành cho cửa sổ terminal).
+" Vì vậy panel tự nhúng `%#TermListSL#` vào statusline và hàm này đổi màu
+" nhóm đó mỗi khi panel được/bị rời focus: FOCUS -> chữ HỒNG SAKURA #ffb7c5,
+" không focus -> xám #6c6c6c trên #1c1c1c y như `StatusLineNC`.
+function! s:TermListSLFocus(on) abort
+    if a:on
+        silent! execute 'highlight TermListSL guifg=' . s:haoz_sl_pink
+            \ . ' guibg=' . s:haoz_sl_bg
+            \ . ' term=bold cterm=bold ctermfg=218 ctermbg=17 gui=bold'
+    else
+        silent! highlight TermListSL guifg=#6c6c6c guibg=#1c1c1c
+            \ term=NONE cterm=NONE ctermfg=59 ctermbg=235 gui=NONE
+    endif
+endfunction
+
 function! s:TermListColors() abort
-    silent! highlight! link TermListActive    WinListActive
+    " (v7.271) Dòng ĐANG CHỌN: nền xanh #003366 + chữ trắng, KHÔNG bold —
+    " yêu cầu 2026-12-03 "tên terminal đang chọn không được bold". Trước đây
+    " link sang `WinListActive` (bold trắng trên #003366).
+    " KHÔNG link nữa: giữ đúng nền xanh, chỉ bỏ bold.
+    silent! highlight! TermListActive guifg=#ffffff guibg=#003366
+        \ term=NONE ctermfg=231 ctermbg=DarkBlue gui=NONE
     " dấu `>` của dòng đang chọn = ĐỎ như WinList (v7.266)
     silent! highlight! link TermListActiveMark WinListActiveMark
-    silent! highlight! link TermListActiveNum WinListActiveNum
+    " (v7.271) SỐ của dòng đang chọn = TRẮNG trên nền xanh, KHÔNG bold — cho
+    " đồng bộ với tên trên cùng dòng (tên có chứa số, vd `[terminal - 1]`, nên
+    " số trong tên cũng khớp màu/độ đậm của số đứng đầu dòng).
+    silent! highlight! TermListActiveNum guifg=#ffffff guibg=#003366
+        \ term=NONE ctermfg=231 ctermbg=DarkBlue gui=NONE
     silent! highlight! link TermListHeader    WinListHeader
     " số lượng terminal `(n)` = VÀNG, đúng nhóm `[N splits]` của WinList
     silent! highlight! link TermListHeaderNum WinListSplitCnt
-    " TÊN terminal = ĐÚNG màu tên file ĐANG CHỌN của WinList: #ffffff + bold
-    " (v7.268, bạn haozxje yêu cầu; trước đây link sang `WinListHeader` nên
-    " XANH #61AFEF, rồi v7.264 đổi thành `Normal` nên chìm vào nền).
+    " TÊN terminal = ĐÚNG màu tên file của WinList: `#ffffff`, KHÔNG bold.
+    " (v7.268 đặt #ffffff; v7.271 bỏ bold cho khớp WinList — trong WinList CHỈ
+    " dòng ĐANG CHỌN mới bold, tên file ở dòng thường là chữ thường. Dòng đang
+    " chọn của termlist cũng KHÔNG bold nữa — xem `TermListActive` ở trên.)
     " KHÔNG đặt guibg: nền #003366 chỉ dành cho DÒNG ĐANG HIỆN
     " (`TermListActive`) — tô nền cho mọi dòng thì panel trông như chọn hết.
-    silent! highlight! TermListName guifg=#ffffff ctermfg=231 gui=bold
+    silent! highlight! TermListName guifg=#ffffff ctermfg=231 gui=NONE
     silent! highlight! link TermListHead   WinListNumber
     " dòng gợi ý `(chưa có terminal)` = mờ, đúng vai trò dòng `(shell)` của WinList
     silent! highlight! link TermListHint   WinListTerminalDim
+    " (v7.271) `:colorscheme` chạy `hi clear` -> nhóm `TermListSL` mất màu, nên
+    " đặt lại theo FOCUS ngay tại đây (đang đứng trong panel thì sakura).
+    call s:TermListSLFocus(&filetype ==# 'termList')
 endfunction
 silent! call s:TermListColors()
 augroup HaozTermListColors
@@ -6223,24 +6265,36 @@ function! s:TermBufs() abort
     return l:r
 endfunction
 
-function! s:TermLabel(buf) abort
-    " Tên ĐẶT TAY (panel: `r`) thắng title do shell tự đặt.
+" Số thứ tự của terminal trong panel (1-based, đúng cột số in ra ở panel).
+" Không có trong danh sách (buffer vừa bị đóng) -> 0.
+function! s:TermIndex(buf) abort
+    let l:i = 0
+    for l:b in s:TermBufs()
+        let l:i += 1
+        if l:b == a:buf
+            return l:i
+        endif
+    endfor
+    return 0
+endfunction
+
+function! s:TermLabel(buf, ...) abort
+    " Tên ĐẶT TAY (panel: `r`) thắng mọi thứ. Chưa đặt tên -> `[terminal - N]`
+    " (v7.271, yêu cầu 2026-12-03: chèn số thứ tự vào tên), KHÔNG lấy title do
+    " shell tự đặt (`term_gettitle` trả đường dẫn `/nobackup/...` dài, rối).
+    " `a:1` = số thứ tự đã biết (panel truyền vào lúc render); không truyền thì
+    " đọc cache `b:haoz_term_idx` do `s:TermListRender()` ghi, cuối cùng mới đếm
+    " lại — nhờ vậy statusline của cửa sổ terminal không phải quét danh sách
+    " terminal ở mỗi lần vẽ.
     let l:custom = getbufvar(a:buf, 'haoz_term_name', '')
     if l:custom !=# ''
         return l:custom
     endif
-    let l:t = ''
-    if exists('*term_gettitle')
-        try
-            let l:t = term_gettitle(a:buf)
-        catch
-            let l:t = ''
-        endtry
+    let l:idx = a:0 > 0 ? a:1 : getbufvar(a:buf, 'haoz_term_idx', 0)
+    if l:idx <= 0
+        let l:idx = s:TermIndex(a:buf)
     endif
-    if l:t ==# ''
-        let l:t = bufname(a:buf)
-    endif
-    return l:t ==# '' ? '(shell)' : l:t
+    return l:idx > 0 ? printf('[terminal - %d]', l:idx) : '[terminal]'
 endfunction
 
 function! s:TermListBuf() abort
@@ -6275,9 +6329,12 @@ function! s:TermListRender() abort
     let l:textw = winwidth(s:TermListWin())
     for l:tb in l:bufs
         let l:i += 1
+        " ghi số thứ tự vào buffer variable để statusline của cửa sổ terminal
+        " (và `GuiTitle()`) hiện CÙNG tên `[terminal - N]` mà không phải đếm lại
+        call setbufvar(l:tb, 'haoz_term_idx', l:i)
         " marker `>` giống WinList (▸ cũ dễ bị sai do charset/không match syntax)
         let l:entry = printf('%s%2d %s', l:tb == l:act ? '>' : ' ',
-            \ l:i, s:TermLabel(l:tb))
+            \ l:i, s:TermLabel(l:tb, l:i))
         if l:tb == l:act
             let l:pad = l:textw - 1 - strwidth(l:entry)
             if l:pad > 0
@@ -6316,8 +6373,11 @@ function! s:TermListSetup() abort
     " của dòng active -> sau khi bấm chuột chọn terminal, dòng đó bị xám. Panel
     " không cần cursorline: focus đã hiện bằng statusline sakura/xám.
     setlocal nocursorline
-    " statusline: để Vim tự tô StatusLine (focus) / StatusLineNC (không focus)
-    setlocal statusline=\ [termlist]\ n:new\ r:name\ q:quit
+    " statusline: (v7.271) nhúng `%#TermListSL#` để đổi màu theo FOCUS —
+    " panel là buffer `nofile` nên Vim KHÔNG dùng `StatusLineTerm` cho nó.
+    " Màu nhóm do `s:TermListSLFocus()` đặt (sakura khi focus, xám khi không).
+    setlocal statusline=%#TermListSL#\ [termlist]\ n:new\ r:name\ q:quit
+    call s:TermListSLFocus(0)
     nnoremap <silent> <buffer> <CR>          :call HaozTermListSelect()<CR>
     nnoremap <silent> <buffer> <2-LeftMouse> :call HaozTermListSelect()<CR>
     nnoremap <silent> <buffer> n             :call HaozTermNew()<CR>
@@ -6489,10 +6549,15 @@ function! HaozTermListRename() abort
     call s:TermListRender()
 endfunction
 
-" Tiêu đề terminal cho statusline của cửa sổ terminal: ` · <tên>` nếu có đặt.
+" Tên terminal cho statusline của cửa sổ terminal — ĐÚNG tên hiện trong panel
+" termlist: tên đặt tay, hoặc `[terminal - N]` (v7.271; trước đây là
+" ` · <tên>` và bỏ trống khi chưa đặt tên).
 function! HaozTermTitle() abort
-    let l:n = get(b:, 'haoz_term_name', '')
-    return l:n ==# '' ? '' : ' · ' . l:n
+    let l:b = bufnr('%')
+    if getbufvar(l:b, '&buftype') !=# 'terminal'
+        return 'terminal'
+    endif
+    return s:TermLabel(l:b)
 endfunction
 
 function! HaozTermListClose() abort
@@ -6707,14 +6772,19 @@ endfunction
 augroup HaozTermList
     autocmd!
     autocmd WinEnter * if &filetype ==# 'termList'
+        \ | silent! call s:TermListSLFocus(1)
         \ | silent! call s:TermListRender()
         \ | silent! call s:TermListRefocusSoon()
+        \ | endif
+    autocmd WinLeave * if &filetype ==# 'termList'
+        \ | silent! call s:TermListSLFocus(0)
         \ | endif
     autocmd BufEnter * if &buftype ==# 'terminal'
         \ | let s:term_last_buf = bufnr('%')
         \ | silent! call s:TermListRender()
         \ | endif
-    " statusline đổi màu theo FOCUS (như WinList): cửa sổ đang focus -> nền
-    " sakura, các cửa sổ còn lại -> xám. Quét lại cả tab nên đi qua cửa sổ nào
-    " cũng đúng (kể cả khi focus nhảy bằng chuột hay bằng mapping).
+    " statusline đổi màu theo FOCUS (như WinList): panel đang focus -> chữ HỒNG
+    " SAKURA `#ffb7c5` trên nền `#001933`, không focus -> xám `#6c6c6c` trên
+    " `#1c1c1c`. Cửa sổ TERMINAL thì Vim tự lo bằng `StatusLineTerm` /
+    " `StatusLineTermNC` (xem `s:StatusLineColors()`), không cần autocmd.
 augroup END
