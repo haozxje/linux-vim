@@ -40,10 +40,11 @@ alias cwdcmd ' \
 cwdcmd
 
 
-alias gf 'sh -c '"'"'kw=$1; shift; cwd=$(pwd); grep -rn --color=never "$kw" "$@" | perl -pe "s|^(\./)|$cwd/|; s|^([^:]+)|\033[36m\$1\033[0m|; s|:([0-9]+):|\033[0m:\033[32m\$1\033[0m:|; s|\Q$kw\E|\033[31m\$&\033[0m|g"'"'"' -- \!*'
+alias gf       'sh -c '"'"'kw=$1; shift; cwd=$(pwd); grep -rn --color=never "$kw" "$@" | perl -pe "s|^(\./)|$cwd/|; s|^([^:]+)|\033[36m\$1\033[0m|; s|:([0-9]+):|\033[0m:\033[32m\$1\033[0m:|; s|\Q$kw\E|\033[31m\$&\033[0m|g"'"'"' -- \!*'
 
-alias gvim     'gvim \!* &'
-alias g        'gvim \!* &'
+alias gvim     'sh -c '"'"'gvim "$@" >/dev/null 2>&1 &'"'"' -- \!*'
+alias g        'sh -c '"'"'gvim "$@" >/dev/null 2>&1 &'"'"' -- \!*'
+alias gv       'sh -c '"'"'if [ -n "$VIM_SERVERNAME" ]; then gvim --servername "$VIM_SERVERNAME" --remote-tab-silent "$@"; else gvim "$@"; fi >/dev/null 2>&1 &'"'"' -- \!*'
 alias gdiff    'gvimdiff'
 
 alias vim      'vim'
