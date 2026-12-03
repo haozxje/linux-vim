@@ -1,6 +1,6 @@
 <img width="1080" height="814" alt="21aa18861a4d8eb121b3fd8be771292e39ad188bffcf3bc3dbf0baa51d039ec9" src="https://github.com/user-attachments/assets/5de8e43e-07ad-4046-8fd5-050551ee8279" />
 
-# Vim / GVim config — Hướng dẫn sử dụng
+# Vim / GVim config — Hướng dẫn sử dụng 
 
 Bộ cấu hình Vim & GVim cá nhân, chạy tốt trên **Linux/X11** (đã dùng hằng ngày trên máy VNC). Mục tiêu: đọc/ghi chú nhanh, ít bấm nhầm, và **không lag** khi mở nhiều tab.
 
@@ -138,7 +138,7 @@ statusline của panel WinList chính giờ có nhãn `[winlist]` trước `Tabs
 **Statusline panel/terminal = y hệt cửa sổ code (v7.251)** — statusline của
 **panel WinList**, **panel termlist** và **cửa sổ terminal** KHÔNG nhúng
 `%#nhóm#` nữa: Vim tự tô `StatusLine` cho cửa sổ **đang focus** và
-`StatusLineNC` (xám) cho cửa sổ khác, đúng như cửa sổ code. (Trước đó nhúng
+`StatusLineNC` (xám) cho cửa sổ khác, đúng như cửa sổ code. (Trước đó nhúng 
 nhóm riêng `HaozTermSL` nên Vim luôn vẽ màu đó kể cả khi không focus — đổi màu
 theo focus phải dựa vào `g:statusline_winid`, biến này không có trên Vim cũ.)
 Nội dung: `[winlist] Tabs [1] … 1/1`, `[termlist] n:new r:name q:quit`,
