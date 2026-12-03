@@ -211,7 +211,7 @@ Vim ≥ 8.0.1795); bản cũ hơn thì chỉ báo lỗi, không treo. Muốn **�
 
 ### 2.1 Toàn bộ phím tắt — sinh từ `maplist()` của chính config
 
-Danh sách dưới đây **sinh tự động từ mapping đang sống** (v7.266, 2026-12-03): bỏ mapping `<buffer>` của panel / cửa sổ F1 / terminal và `<Plug>` nội bộ của plugin. Trong GVim, **`F1`** (mục `▶ TOÀN BỘ PHÍM TẮT`) và **`:HaozKeys`** in lại y nguyên danh sách này — sửa phím trong `.vimrc` thì hai chỗ đó tự đúng, không phải chép tay. Bảng ở đây chỉ để đọc offline.
+Danh sách dưới đây **sinh tự động từ mapping đang sống** (v7.267, 2026-12-03): bỏ mapping `<buffer>` của panel / cửa sổ F1 / terminal và `<Plug>` nội bộ của plugin. Trong GVim, **`F1`** (mục `▶ TOÀN BỘ PHÍM TẮT`) và **`:HaozKeys`** in lại y nguyên danh sách này — sửa phím trong `.vimrc` thì hai chỗ đó tự đúng, không phải chép tay. Bảng ở đây chỉ để đọc offline.
 
 Tổng **127 mapping**: NORMAL 72 · VISUAL / SELECT 22 · INSERT 20 · CMD-LINE 1 · TERMINAL 12.
 
@@ -401,6 +401,15 @@ Chỉ có 1 cửa sổ code thì `Ctrl-Enter` không làm gì (không còn gì �
 `:ClosedInfo` in ra 2 ngăn xếp (tab / file) + danh sách Tab-ID để chẩn đoán.
 
 **Rời Insert khi đổi tab / split (v7.265)** — đang Insert trong cửa sổ code mà bấm chuột sang **tab khác** (thanh tab) hay sang **split khác** thì tự về Normal mode, không gõ nhầm vào file khác (trước đây Vim giữ nguyên Insert ở cửa sổ mới). Cài bằng autocmd `TabEnter` + `WinEnter` → `:stopinsert`, đúng lệnh Vim dành cho việc này (`:h :stopinsert` — "works like typing `Esc` in Insert mode", ví dụ trong help cũng là `au BufEnter scratch stopinsert`); không phải Insert thì lệnh không làm gì nên Normal / Terminal-Job / cửa sổ panel không bị đụng. Thoát Insert cũng là lúc autosave ghi buffer vừa rời. Các chỗ nội bộ tự nhảy cửa sổ đều dùng `noautocmd` nên panel refresh / autosave không kích hoạt 2 event này.
+
+**`gvim -p` mở được 30 tab (v7.267)** — `-p` mở **mỗi file một tab**, nhưng Vim chặn ở option `'tabpagemax'` — **mặc định của Vim là 10**, nên trước đây `gvim -p` với 11 file trở lên thì các file sau "biến mất" (thực ra vẫn nằm trong **argument list**, chỉ không có tab riêng). Config đặt `set tabpagemax=30`. Vượt 30 file: `s:TabPageMaxWarn()` in **một dòng** lúc `VimEnter` (hẹn 400 ms để message khác không đè mất):
+
+```
+[tabpagemax] 35 file nhung chi mo 30 tab. 5 file con lai khong co tab rieng
+(van trong arg list: :args / :n hoac :b <ten>). Muon mo het: :set tabpagemax=35 roi :tab all
+```
+
+Mở **≤ 30** file thì **im lặng**; mở nhiều file mà **không** dùng `-p` (tất cả trong 1 tab) cũng im lặng — không thiếu tab nào. File thừa vẫn mở được bằng `:args`, `:n`, `:b <tên>`. `'tabpagemax'` chỉ giới hạn `-p` và `:tab all`, **không** giới hạn tab tạo tay (`:tabnew`, `Ctrl-\`, NERDTree `T`) — cũng không liên quan mapping `1..9,0` (0 = tab 10). Panel WinList chỉ dựng ở tab đang đứng lúc khởi động, các tab còn lại dựng khi bạn `TabEnter` vào, nên 30 tab không làm chậm lúc mở.
 
 **Nhãn tab có `[M]` NGAY KHI ĐANG INSERT (v7.225)** — nhãn tab (`guitablabel` → `GuiTabLabel()`) dùng cache `s:tablabel_cache`; trước đây cache chỉ được làm mới bởi `TextChanged` (Normal), `InsertLeave`, `BufWritePost` nên **đang gõ trong Insert thì tab chưa có `[M]`** (chậm hơn cả panel WinList). Giờ `s:UpdateCurrentTabLabel()` chạy thêm ở **`TextChangedI`**: vừa gõ ký tự đầu là nhãn tab đổi, và vì chỉ tính lại **đúng tab đang đứng** nên gần như không tốn gì. Panel WinList vẫn gộp theo `g:winlist_patch_insert_ms` (250 ms) nên hai chỗ không còn lệch nhau lâu.
 
