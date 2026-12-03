@@ -1,6 +1,6 @@
 " ╔══════════════════════════════════════════════════════════════════════════╗
 " ║  Author   : haozxje                                                      ║
-" ║  Version  : 7.266                                                        ║
+" ║  Version  : 7.267                                                        ║
 " ║  Modified : 2026-12-03                                                   ║
 " ║  Desc     : Personal GVIM configuration — themes, keymaps, WinList       ║
 " ║             (always-on) + on-demand NERDTree, statusline with            ║
@@ -530,6 +530,36 @@ set lazyredraw
 set synmaxcol=500
 set timeoutlen=300
 set updatetime=1000
+
+" ── GIỚI HẠN TAB CỦA `gvim -p` (v7.267) ────────────────────────────────────
+" `gvim -p f1 f2 …` mở MỖI FILE MỘT TAB, nhưng Vim chặn ở `'tabpagemax'`
+" (mặc định 10) — file thứ 31 trở đi VẪN nằm trong argument list nhưng KHÔNG
+" có tab riêng, nhìn như "mở thiếu file". Đặt 30; vượt 30 thì báo MỘT dòng,
+" mở <= 30 file thì IM LẶNG như mặc định.
+set tabpagemax=30
+
+" Báo MỘT dòng khi `-p` bị cắt tab (file thừa không có tab). Hẹn 400ms: lúc
+" VimEnter còn bao nhiêu thứ khác echo (panel, autosave, session…), in ngay
+" thì bị các message sau đè mất.
+function! s:TabPageMaxWarn(...) abort
+    if argc() <= &tabpagemax
+        return
+    endif
+    " Chỉ báo khi THẬT SỰ bị cắt: `-p` đã dựng gần đủ `tabpagemax` tab. Mở
+    " nhiều file mà KHÔNG dùng `-p` (tất cả trong 1 tab) thì im lặng.
+    if tabpagenr('$') < &tabpagemax
+        return
+    endif
+    echomsg printf('[tabpagemax] %d file nhung chi mo %d tab. %d file con lai'
+        \ . ' khong co tab rieng (van trong arg list: :args / :n hoac :b <ten>).'
+        \ . ' Muon mo het: :set tabpagemax=%d roi :tab all',
+        \ argc(), tabpagenr('$'), argc() - tabpagenr('$'), argc())
+endfunction
+
+augroup HaozTabPageMax
+    autocmd!
+    autocmd VimEnter * call timer_start(400, {-> s:TabPageMaxWarn()})
+augroup END
 
 function! s:IsPanelBuf(bufnr) abort
     let l:name = bufname(a:bufnr)
@@ -5528,6 +5558,7 @@ function! s:VimrcManualContent() abort
     call add(l:L, '  • `Home`                 Jump to first non-blank char (^)')
     call add(l:L, '  • `n` / `N`               Next/prev search match + re-center (zz)')
     call add(l:L, '  • `1..9,0`                Jump directly to tab N (0 = tab 10)')
+    call add(l:L, '  • GIỚI HẠN TAB KHI MỞ NHIỀU FILE BẰNG `gvim -p` (v7.267): `-p` mở MỖI FILE MỘT TAB nhưng Vim chặn ở `''tabpagemax''` — mặc định của Vim là **10**, đây đặt **30** (`set tabpagemax=30`) nên `gvim -p` mở được tới 30 tab (trước đây file thứ 11 trở đi "biến mất" dù vẫn nằm trong buffer list). Vượt 30 file: `s:TabPageMaxWarn()` in MỘT dòng `[tabpagemax] N file nhung chi mo 30 tab …` lúc VimEnter (hẹn 400ms để không bị message khác đè), kèm cách mở hết (`:set tabpagemax=N` rồi `:tab all`); mở **<=** 30 file thì IM LẶNG. File thừa vẫn nằm trong argument list (`:args`, `:n`, `:b <tên>`) chứ KHÔNG bị bỏ. Lưu ý `''tabpagemax''` chỉ giới hạn `-p` và `:tab all`, KHÔNG giới hạn tab tạo tay (`:tabnew`, `Ctrl-\`, NERDTree `T`).')
     call add(l:L, '  • `Ctrl-Up` / `Ctrl-Down` Prev/Next tab')
     call add(l:L, '  • `Alt-Left` / `Alt-Right` Cycle real editing splits (auto-skips WinList/NERDTree panel windows)')
     call add(l:L, '')
