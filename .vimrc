@@ -1,7 +1,7 @@
 " ╔══════════════════════════════════════════════════════════════════════════╗
 " ║  Author   : haozxje                                                      ║
-" ║  Version  : 7.226                                                        ║
-" ║  Modified : 2026-11-30                                                   ║
+" ║  Version  : 7.266                                                        ║
+" ║  Modified : 2026-12-03                                                   ║
 " ║  Desc     : Personal GVIM configuration — themes, keymaps, WinList       ║
 " ║             (always-on) + on-demand NERDTree, statusline with            ║
 " ║             [CL:TL], panel-aware tab label & window title, diff,         ║
@@ -512,8 +512,19 @@ set linebreak
 set breakindent
 let &showbreak = '↪ '
 set laststatus=2
-set cursorcolumn
+set nocursorcolumn
 set cursorline
+
+" ── F7: BẬT/TẮT vạch highlight CỘT con trỏ (`cursorcolumn`) ────────────────
+" Mặc định TẮT (`set nocursorcolumn` ngay trên — v7.232; trước đây mặc định
+" bật). F7 lật qua lại và báo trạng thái; KHÔNG lưu giữa các phiên — mở lại
+" gvim là về mặc định (TẮT).
+function! HaozToggleCursorColumn() abort
+    set cursorcolumn!
+    echo 'cursorcolumn: ' . (&cursorcolumn ? 'ON' : 'OFF')
+endfunction
+nnoremap <F7> :call HaozToggleCursorColumn()<CR>
+inoremap <F7> <Esc>:call HaozToggleCursorColumn()<CR>
 set foldlevel=99
 set lazyredraw
 set synmaxcol=500
@@ -525,10 +536,49 @@ function! s:IsPanelBuf(bufnr) abort
     let l:bt   = getbufvar(a:bufnr, '&buftype')
     return l:name =~# '^NERD_tree'
         \ || l:name ==# '__WindowList__'
+        \ || l:name ==# '__TermList__'
         \ || l:bt   ==# 'quickfix'
         \ || l:bt   ==# 'help'
         \ || l:bt   ==# 'nofile'
 endfunction
+
+" ── PANEL CHỈ ĐỂ XEM: KHÔNG VÀO ĐƯỢC INSERT MODE (v7.264) ─────────────────
+" WinList / termlist là buffer `nofile` chỉ để NHÌN: vào Insert ở đó chỉ sinh
+" `E21: Cannot make changes, 'modifiable' is off`, còn ở termlist thì làm
+" panel nháy + con trỏ nhảy. Chặn mọi phím MỞ INSERT bằng mapping `<buffer>`
+" (mạnh hơn `<Nop>` toàn cục của `.gvimrc`, và chạy cả trong `vim`), KHÔNG
+" đụng `Enter` / `<LeftMouse>` / `<2-LeftMouse>` -> nhảy đích vẫn nguyên.
+" Lưới an toàn cho đường khác (`:startinsert`, plugin): `InsertEnter` ->
+" `:stopinsert`, thoát Insert ngay mà không kịp ghi gì vào buffer.
+function! s:PanelLockInsert() abort
+    for l:k in ['i', 'I', 'a', 'A', 'o', 'O', 'R', 'gR',
+        \ 's', 'S', 'c', 'C', 'gi', 'gI']
+        execute 'nnoremap <silent> <buffer> ' . l:k . ' <Nop>'
+    endfor
+endfunction
+
+augroup HaozPanelLockInsert
+    autocmd!
+    autocmd InsertEnter * if &filetype ==# 'winlist' || &filetype ==# 'termList'
+        \ | stopinsert | endif
+augroup END
+
+" ── RỜI INSERT KHI FOCUS SANG TAB / SPLIT KHÁC (v7.265) ────────────────────
+" Đang Insert trong cửa sổ code rồi bấm chuột sang TAB khác (thanh tab) hay
+" sang SPLIT khác: Vim GIỮ nguyên Insert ở cửa sổ mới -> ký tự gõ tiếp rơi
+" vào file khác. `:stopinsert` là lệnh Vim làm đúng việc này ("Works like
+" typing <Esc> in Insert mode", `:h :stopinsert`; ví dụ trong help cũng là
+" `au BufEnter scratch stopinsert`). Không phải Insert thì lệnh này KHÔNG làm
+" gì -> Normal mode / Terminal-Job / cửa sổ panel không bị đụng.
+"   • `TabEnter` — bấm chuột vào thanh TAB, `gt`, `:tabnext`, mở tab mới
+"   • `WinEnter` — bấm chuột sang SPLIT khác trong cùng tab
+" (Mọi chỗ nội bộ tự nhảy cửa sổ đều dùng `noautocmd` nên KHÔNG kích hoạt 2
+"  event này -> panel refresh / autosave không phá phiên gõ.)
+augroup HaozLeaveInsertOnFocusChange
+    autocmd!
+    autocmd TabEnter * silent! stopinsert
+    autocmd WinEnter * silent! stopinsert
+augroup END
 
 let s:tablabel_cache = {}
 let s:tablabel_dirty = 1
@@ -865,12 +915,20 @@ if filereadable(s:haoz_self)
 endif
 unlet! s:haoz_self
 
-set statusline=%F
+" MỘT khối duy nhất: [<dòng>:<tổng>-<thụt>-<syntax>-<version>]
+" (v7.229 — trước đây là 4 khối rời sát nhau; nay gộp 1 cặp ngoặc, các mục
+" cách nhau bằng dấu `-`; số dòng/tổng chỉ in SỐ, không ghi `CL`/`TL`).
+" `HaozSLBlock()` chỉ để bỏ 2 ngoặc vuông của khối thụt / khối syntax, vì hai
+" hàm đó vẫn trả về dạng `[4sp]` `[vim]` cho chỗ khác dùng (`:echo
+" StatusIndent()`, các panel…).
+function! HaozSLBlock(text) abort
+    return substitute(a:text, '^\[\(.*\)\]$', '\1', '')
+endfunction
+
+" v7.236: khối `[...]` đứng TRƯỚC tên file (đồng bộ với `[winlist] Tabs …` của
+" panel WinList và `【termlist】 …` của panel terminal), không còn căn phải.
+set statusline=\ [%l:%L-%{HaozSLBlock(StatusIndent())}-%{HaozSLBlock(StatusFiletype())}-%{g:haoz_vimrc_version}]\ %F
 set statusline+=%=
-set statusline+=\ [CL%l:TL%L]
-set statusline+=%{StatusIndent()}
-set statusline+=%{StatusFiletype()}
-set statusline+=[%{g:haoz_vimrc_version}]
 
 " Statusline: dùng CHUNG s:DetectIndentInfo() với autoindent nên hai nơi không
 " bao giờ báo lệch nhau.
@@ -2021,7 +2079,12 @@ endfunction
 
 function! WinListIsWinList(...) abort
     let l:bn = a:0 > 0 ? a:1 : bufnr('%')
-    return bufname(l:bn) ==# '__WindowList__'
+    let l:name = bufname(l:bn)
+    " `__TermList__` (panel danh sách terminal, v7.229) cũng là PANEL: mọi chỗ
+    " đang bỏ qua WinList / NERDTree sẽ bỏ qua nó luôn — KHÔNG hiện thành một
+    " dòng trong WinList chính, không bị coi là cửa sổ nội dung, không tính
+    " vào `[N splits]`.
+    return l:name ==# '__WindowList__' || l:name ==# '__TermList__'
 endfunction
 
 function! WinListIsSpecial(...) abort
@@ -2030,6 +2093,7 @@ function! WinListIsSpecial(...) abort
     let l:bt   = getbufvar(l:bn, '&buftype')
     return l:name =~# '^NERD_tree'
         \ || l:name ==# '__WindowList__'
+        \ || l:name ==# '__TermList__'
         \ || l:bt   ==# 'quickfix'
         \ || l:bt   ==# 'help'
         \ || l:bt   ==# 'nofile'
@@ -2433,16 +2497,32 @@ function! WinListBuildAllTabLines(...) abort
             let l:active_buf = get(g:winlist_last_active, l:t, -1)
         endif
 
-        let l:display_idx = 0
-
+        " (v7.264) TERMINAL đứng ĐẦU khối tab và mang số `0`; file đánh số 1..N.
+        " Mỗi tab chỉ mở được MỘT cửa sổ terminal (dải terminal là một hàng
+        " ngang) nên terminal không chiếm số của file — và ở vòng đếm phía trên
+        " nó cũng đã KHÔNG được tính vào `[N splits]`.
+        let l:order = []
+        let l:files = []
         for l:bn in l:wins_in_tab
             if WinListIsWinList(l:bn) || WinListIsNERDTree(l:bn)
                 continue
             endif
-            let l:display_idx += 1
+            if getbufvar(l:bn, '&buftype') ==# 'terminal'
+                call add(l:order, l:bn)
+            else
+                call add(l:files, l:bn)
+            endif
+        endfor
+        let l:order += l:files
+
+        let l:display_idx = 0
+
+        for l:bn in l:order
+            let l:is_term  = getbufvar(l:bn, '&buftype') ==# 'terminal'
+            " terminal luôn là `0`; file đếm tiếp 1, 2, 3…
+            let l:display_idx = l:is_term ? 0 : (l:display_idx + 1)
 
             let l:fullpath = bufname(l:bn)
-            let l:is_term  = getbufvar(l:bn, '&buftype') ==# 'terminal'
             let l:fname    = l:is_term ? '[terminal]'
                            \ : (l:fullpath ==# '' ? '[No Name]'
                            \ : fnamemodify(l:fullpath, ':t'))
@@ -2487,20 +2567,19 @@ function! WinListBuildAllTabLines(...) abort
 endfunction
 
 function! WinListStatusLine() abort
+    " KHÔNG nhúng `%#nhóm#` (v7.251): để Vim tự tô `StatusLine` cho cửa sổ đang
+    " focus và `StatusLineNC` cho cửa sổ khác — y hệt statusline của cửa sổ
+    " code, không phụ thuộc `g:statusline_winid` (bản Vim cũ không có).
     let l:cur   = tabpagenr()
     let l:total = tabpagenr('$')
 
-    let l:out = '%#WinListSLLabel# Tabs '
+    let l:out = ' [winlist] Tabs '
 
     for l:t in range(1, l:total)
-        if l:t == l:cur
-            let l:out .= '%#WinListSLActive#[' . l:t . ']'
-        else
-            let l:out .= '%#WinListSLInactive# ' . l:t . ' '
-        endif
+        let l:out .= (l:t == l:cur) ? '[' . l:t . ']' : ' ' . l:t . ' '
     endfor
 
-    let l:out .= '%=%#WinListSLCounter# ' . l:cur . '/' . l:total . ' '
+    let l:out .= '%= ' . l:cur . '/' . l:total . ' '
 
     return l:out
 endfunction
@@ -2519,8 +2598,15 @@ function! WinListSetupHighlight() abort
     silent! highlight default WinListModified   guifg=#E06C75 ctermfg=204 gui=bold
     silent! highlight default WinListSpecial    guifg=#5C6370 ctermfg=59  gui=italic
     silent! highlight default WinListPath       guifg=#7a8a9a ctermfg=66
+    " Dòng TERMINAL trong WinList: hồng sakura (#ffb7c5). Dòng ĐANG active
+    " giữ nguyên nền #003366 của WinListActive, chỉ đổi màu chữ.
+    silent! highlight default WinListTerminal    guifg=#ffb7c5 ctermfg=218 gui=bold
+    silent! highlight WinListTermActive          guifg=#ffb7c5 guibg=#003366 ctermfg=218 ctermbg=DarkBlue gui=bold
+    silent! highlight default WinListTerminalDim guifg=#c78d99 ctermfg=175 gui=italic
 
-    silent! highlight default WinListSLLabel    guifg=#00ffff guibg=#001933 gui=bold   ctermfg=51  ctermbg=17
+    " (v7.245) chữ `[winlist] …` đổi sang HỒNG SAKURA cho đồng bộ với statusline
+    " của panel terminal (nền xanh đậm `#001933` giữ nguyên)
+    silent! highlight default WinListSLLabel    guifg=#ffb7c5 guibg=#001933 gui=bold   ctermfg=218 ctermbg=17
     silent! highlight default WinListSLActive   guifg=#98c379 guibg=#001933 gui=bold   ctermfg=114 ctermbg=17
     silent! highlight default WinListSLInactive guifg=#5c6370 guibg=#001933 gui=NONE   ctermfg=59  ctermbg=17
     silent! highlight default WinListSLCounter  guifg=#e5c07b guibg=#001933 gui=NONE   ctermfg=180 ctermbg=17
@@ -2538,6 +2624,7 @@ augroup WinListHighlight
                                \ winfixwidth winfixheight signcolumn=no
                                \ selectmode=
         autocmd FileType winlist silent! call <SID>WinListMappings()
+        autocmd FileType winlist silent! call <SID>PanelLockInsert()
     augroup END
 augroup END
 
@@ -2568,6 +2655,12 @@ function! WinListApplySyntax() abort
     syntax match WinListModified   /\[+\]/
     syntax match WinListSpecial    /\[[^\]+]\+\]/
     syntax match WinListPath       /^\s\+[…\/].*/
+    " Tên TERMINAL trong WinList = hồng sakura (thay cho màu xám/trắng mặc định).
+    " Khai báo SAU các rule trên để thắng ở cùng cột bắt đầu; dòng đang active
+    " dùng nhóm riêng để vẫn giữ nền xanh của WinListActive.
+    syntax match WinListTermActive  /^>\s*\d\+: \[terminal\].*$/
+    syntax match WinListTerminal    /^\s\+\d\+: \[terminal\].*$/
+    syntax match WinListTerminalDim /^\s\+(shell)\s*$/
 
     let b:current_syntax      = 'winlist'
     let b:winlist_syntax_done = 1
@@ -2848,6 +2941,8 @@ function! s:SetupWinListWindow() abort
     setlocal virtualedit=
 
     call s:WinListMappings()
+    " Panel chỉ để xem: chặn mọi phím mở Insert (v7.264)
+    call s:PanelLockInsert()
 endfunction
 
 function! CombinedPanelOpen() abort
@@ -2901,6 +2996,18 @@ function! CombinedPanelOpen() abort
     endtry
 
     silent! call WinListRefreshAllTabs()
+
+    " WINLIST + TERMLIST ĐI ĐÔI (v7.241): vùng terminal đang mở thì dựng lại
+    " panel termlist ngay dưới WinList, rồi TRẢ FOCUS về cửa sổ như trước
+    " (`s:TermListAttach()` kết thúc ở cửa sổ terminal).
+    if s:TermWinNr() != -1
+        let l:keep = bufnr('%')
+        silent! call s:TermListAttach()
+        let l:w = l:keep > 0 ? bufwinnr(l:keep) : -1
+        if l:w != -1
+            execute 'noautocmd ' . l:w . 'wincmd w'
+        endif
+    endif
 endfunction
 
 function! PanelOpenWithNERDTree() abort
@@ -3007,10 +3114,36 @@ function! s:SyncPanelWidthsLater(...) abort
 endfunction
 
 function! CombinedPanelClose() abort
+    " (v7.243) NHỚ chiều cao cửa sổ code + terminal trước khi đóng panel, để
+    " chúng KHÔNG bị co giãn khi cột trái biến mất.
+    let l:tw_before = s:TermWinNr()
+    let l:th_before = l:tw_before != -1 ? winheight(l:tw_before) : -1
+    let l:aw_before = s:TermAnchorWin()
+    let l:ah_before = l:aw_before != -1 ? winheight(l:aw_before) : -1
+
     if WinListIsOpen()
         let l:wl_wnr = bufwinnr(WinListBufName())
         execute 'noautocmd ' . l:wl_wnr . 'wincmd c'
         let g:winlist_tab_open[tabpagenr()] = 0
+    endif
+
+    " WINLIST + TERMLIST ĐI ĐÔI (v7.241): ẩn WinList là ẩn LUÔN panel termlist
+    silent! call s:TermListHide()
+
+    " trả lại đúng chiều cao cũ cho cửa sổ terminal + code (v7.243)
+    if l:th_before > 0
+        let l:tw = s:TermWinNr()
+        if l:tw != -1
+            execute 'noautocmd ' . l:tw . 'wincmd w'
+            silent! execute 'resize ' . l:th_before
+        endif
+    endif
+    if l:ah_before > 0
+        let l:aw = s:TermAnchorWin()
+        if l:aw != -1
+            execute 'noautocmd ' . l:aw . 'wincmd w'
+            silent! execute 'resize ' . l:ah_before
+        endif
     endif
 
     let l:back = WinListFindNormalWin()
@@ -3416,6 +3549,7 @@ endfunction
 
 function! WinListJump() abort
     " dòng `[terminal]` -> nhảy tới cửa sổ terminal trong tab này
+    " (v7.264: terminal mang số `0` và đứng đầu khối tab; `\d\+` khớp cả `0`)
     if getline('.') =~# '\d\+: \[terminal\]'
         for l:i in range(1, winnr('$'))
             if getbufvar(winbufnr(l:i), '&buftype') ==# 'terminal'
@@ -3784,6 +3918,8 @@ function! SplitExpandEqualize() abort
     silent! execute 'wincmd ='
     silent! call WinListFixWidth()
     silent! call SyncNERDTreeWidth()
+    " vùng terminal: panel + cửa sổ terminal quay về cao BẰNG NHAU = 1/4 màn hình
+    silent! call s:TermAreaFixHeights()
 endfunction
 
 function! SplitExpandHandleEnter() abort
@@ -4227,6 +4363,10 @@ function! s:SnapshotTabLayout(tabnr) abort
             if l:bn <= 0 | continue | endif
             if WinListIsWinList(l:bn) || WinListIsNERDTree(l:bn) | continue | endif
             if WinListIsSpecial(l:bn) | continue | endif
+            " KHÔNG lưu TERMINAL (v7.238): session chỉ ghi FILE đang mở. Cửa sổ
+            " terminal / panel termlist bị bỏ qua; tab chỉ có terminal thì
+            " `empty(l:wins)` bên dưới sẽ bỏ luôn cả tab.
+            if getbufvar(l:bn, '&buftype') ==# 'terminal' | continue | endif
             let l:name  = bufname(l:bn)
             let l:apath = l:name ==# '' ? '' : fnamemodify(l:name, ':p')
             call add(l:wins, {
@@ -4243,6 +4383,8 @@ function! s:SnapshotTabLayout(tabnr) abort
                 if l:bn <= 0 | continue | endif
                 if WinListIsWinList(l:bn) || WinListIsNERDTree(l:bn) | continue | endif
                 if WinListIsSpecial(l:bn) | continue | endif
+                " KHÔNG lưu terminal (v7.238) — xem chú thích ở vòng lặp trên
+                if getbufvar(l:bn, '&buftype') ==# 'terminal' | continue | endif
                 let l:name  = bufname(l:bn)
                 let l:apath = l:name ==# '' ? '' : fnamemodify(l:name, ':p')
                 call add(l:wins, {
@@ -5292,13 +5434,13 @@ function! s:VimrcManualContent() abort
     call add(l:L, '')
 
     call add(l:L, '▶ STATUSLINE')
-    call add(l:L, '  • Bố cục: `~/.vimrc` bên trái, `[CL<current>:TL<total>]` bên phải CL = dòng hiện tại, TL = tổng số dòng của buffer')
-    call add(l:L, '  • Thứ tự BỐN khối, SÁT nhau không dấu cách: `[CL12:TL431][4sp][systemverilog][V7.54]`')
-    call add(l:L, '  • Khối 2 `[<indent>]` — dò từ NỘI DUNG buffer: `[4sp]` = thụt 4 cột bằng dấu cách, `[8tb]` = thụt bằng TAB, `[mix]` = trộn cả hai (mỗi loại >= 10% số dòng có thụt). Khuôn: `<cỡ><tb|sp>`')
+    call add(l:L, '  • Bố cục (v7.236): khối `[<dòng>:<tổng>-thụt-syntax-version]` đứng TRƯỚC tên file — `[12:431-4sp-vim-V7.236] ~/.vimrc` — đồng bộ với `[winlist] Tabs …` và `【termlist】 …`; số đầu = dòng hiện tại / tổng số dòng (KHÔNG còn ghi `CL`/`TL`, v7.229)')
+    call add(l:L, '  • Thứ tự BỐN mục trong MỘT cặp ngoặc, cách nhau bằng dấu `-` (v7.229): `[12:431-4sp-systemverilog-V7.54]` — trước đây là 4 khối rời sát nhau `[CL12:TL431][4sp][systemverilog][V7.54]`')
+    call add(l:L, '  • Mục 2 `<indent>` — dò từ NỘI DUNG buffer: `4sp` = thụt 4 cột bằng dấu cách, `8tb` = thụt bằng TAB, `mix` = trộn cả hai (mỗi loại >= 10% số dòng có thụt). Khuôn: `<cỡ><tb|sp>`')
     call add(l:L, '  • AUTO-DETECT INDENT (kiểu VSCode): mở file là quét tối đa 400 dòng MỘT LẦN, tự đặt `expandtab`/`noexpandtab` + `tabstop`/ `shiftwidth`/`softtabstop` theo file.  Bỏ qua file md và file không tên.  Tắt: `let g:haoz_autoindent = 0`; đổi số dòng quét: `let g:haoz_autoindent_maxlines = 800`.  Không chạy lại khi gõ.')
     call add(l:L, '  • (v7.219) THỨ TỰ ƯU TIÊN: (1) **`.editorconfig`** — tìm ngược lên từ thư mục file tới `/`, ghép các section khớp tên file (section sau đè section trước), đọc `indent_style` / `indent_size` / `tab_width`; có file này thì nó THẮNG tất cả. (2) **Auto-detect THIÊN VỀ SPACE**: TAB chỉ được chọn khi số dòng thụt TAB >= 2 lần số dòng thụt space (`g:haoz_indent_tab_ratio`, đặt 1 = đa số đơn thuần); file 50/50 hay 70/30 TAB đều ra space. Bề rộng = DELTA hay gặp nhất khi quét TRẢI ĐỀU CẢ FILE (tối đa `g:haoz_autoindent_maxlines` = 5000 dòng), không có delta thì lấy GCD; file TRỘN vẫn áp theo đa số + dấu `*` (`[2sp*]`). (3) File KHÔNG có dòng nào thụt -> dùng `g:haoz_indent_default` = `''4sp''` (thói quen của bạn). Ép cứng mọi file: `let g:haoz_indent_force = ''4sp''` (mặc định rỗng = không ép). Ép tay 1 buffer: `:IndentSet 4sp` (không gõ gì cũng = 4sp) / `:IndentSet 2sp` / `:IndentSet 4tb`. Chẩn đoán: `:HaozIndent` in số dòng TAB/space, quyết định, `.editorconfig` đọc được và option buffer.')
-    call add(l:L, '  • Khối 3 `[<filetype>]` — filetype/syntax của buffer Buffer RỖNG (chưa có nội dung) hiện `[none]`, kể cả khi filetype chỉ là `log` do autocmd đặt mặc định.')
-    call add(l:L, '  • Khối 4 `[Vx]` — VERSION của chính file .vimrc này, đọc từ header (`Version  : X.Y`) lúc khởi động -> bump header là statusline tự đổi, không phải sửa thêm chỗ nào. (`g:haoz_vimrc_version`; không đọc được file -> `[V?]`)')
+    call add(l:L, '  • Mục 3 `<filetype>` — filetype/syntax của buffer; buffer RỖNG (chưa có nội dung) hiện `none`, kể cả khi filetype chỉ là `log` do autocmd đặt mặc định.')
+    call add(l:L, '  • Mục 4 `Vx` — VERSION của chính file .vimrc này, đọc từ header (`Version  : X.Y`) lúc khởi động -> bump header là statusline tự đổi, không phải sửa thêm chỗ nào. (`g:haoz_vimrc_version`; không đọc được file -> `V?`)')
     call add(l:L, '  • Cửa sổ ĐANG FOCUS (`StatusLine`): nền `#001933` = nền statusline của panel WinList (`WinListSLLabel`), chữ `#00ffff` = đúng màu `CursorLineNr` (số hàng của dòng con trỏ đang đứng).')
     call add(l:L, '  • Cửa sổ KHÔNG focus dùng `StatusLineNC`: chữ xám `#6c6c6c` trên nền `#1c1c1c` -> mờ hẳn, nhìn là biết cửa sổ nào đang làm việc.')
     call add(l:L, '  • `s:StatusLineColors()` + autocmd `ColorScheme` -> màu trên KHÔNG bị `colors/haoz.vim` (`StatusLine` = xanh, `StatusLineNC` = xanh) ghi đè lại mỗi lần đổi colorscheme.')
@@ -5373,6 +5515,7 @@ function! s:VimrcManualContent() abort
     call add(l:L, '  • `Ctrl-F`   Search word under cursor / visual selection')
     call add(l:L, '  • `V`        Enter BLOCKWISE visual (remapped from linewise)')
     call add(l:L, '  • `x` / `Del` / `o` disabled in Normal mode (no accidental char delete / stray new line; thay bằng `dd` `S-Del` `cc` `O`)')
+    call add(l:L, '  • RỜI INSERT KHI ĐỔI TAB / SPLIT (v7.265): đang Insert trong cửa sổ code mà bấm chuột sang TAB khác (thanh tab) hay sang SPLIT khác -> tự về Normal mode, không gõ nhầm vào file khác. Trước đây Vim GIỮ nguyên Insert ở cửa sổ mới. Cài bằng autocmd `TabEnter`/`WinEnter` -> `:stopinsert` (lệnh chính thức của Vim cho việc này, `:h :stopinsert`: "works like typing <Esc> in Insert mode"; không phải Insert thì không làm gì nên Normal / Terminal-Job / panel không bị đụng). Thoát Insert cũng là lúc autosave ghi buffer vừa rời.')
     call add(l:L, '  • TRONG GVIM, `.gvimrc` (version 1.0, nạp SAU file này) disable THÊM: `a h j k l s c v d x p o` (Normal) và `p d` (Visual) -> điều hướng bằng phím mũi tên/chuột.  `vim` trong terminal KHÔNG nạp .gvimrc nên các phím đó vẫn dùng bình thường.')
     call add(l:L, '  • `S-Del`    Delete current line (dd)')
     call add(l:L, '  • `S-l`      Clear search highlight (:nohlsearch)')
@@ -5402,13 +5545,15 @@ function! s:VimrcManualContent() abort
     call add(l:L, '')
 
     call add(l:L, '▶ SIDE PANEL — WinList (always on) + NERDTree (on demand)')
+    call add(l:L, '  • STATUSLINE của panel WinList (v7.235): có nhãn `[winlist]` ngay trước `Tabs …` -> `[winlist] Tabs [1][2] … 1/3`, phân biệt với statusline của panel terminal (`【termlist】 n:mới · r:đổi tên · d:đóng · q:ẩn`).')
     call add(l:L, '  • Độ rộng (v7.153): NERDTree | WinList | code là BA CỘT RIÊNG. WinList luôn `g:winlist_width = 50` (15..60 = `g:winlist_min_width`..`g:winlist_max_width`, <= nửa màn hình); NERDTree luôn `g:NERDTreeWinSize = 78` (<= columns-20). `s:ColumnWidth()` = cỡ WinList, `s:NERDTreeColumnWidth()` = cỡ NERDTree. `s:WinListEnforceWidth()` CHỈ quản WinList, không bao giờ resize NERDTree -> kéo cột nào cũng không bị giành nhau.')
     call add(l:L, '  • REFRESH (v7.156): panel CHỈ dựng lại khi con trỏ ở CỬA SỔ CODE — `s:RefreshPanelsSoon()` gọi cả WinList và `:NERDTreeRefreshRoot`, tối đa 1 lần/300ms. Đứng ở panel (đang kéo vạch chia) thì không refresh. Header dài hơn bề ngang được CẮT BỚT, không wrap.')
     call add(l:L, '  • TRẠNG THÁI FILE CẬP NHẬT TỨC THÌ (v7.221): `TextChanged`, `TextChangedI`, `InsertLeave` -> `s:WinListStatusSoon()` hẹn 120ms (`g:winlist_status_ms`) rồi `WinListRefreshStatus()` CHỈ dựng lại nội dung panel (không đụng bề ngang, không refresh NERDTree, không đổi cửa sổ). Nội dung y hệt thì BỎ QUA (so `b:winlist_rendered`) nên không nháy, không tốn CPU.')
     call add(l:L, '  • DẤU `[+]` HIỆN NGAY KHI ĐANG INSERT (v7.224): `TextChangedI` -> `s:WinListPatchInInsert()` hẹn `g:winlist_patch_insert_ms` (mặc định 250ms, dài hơn 120ms vì đường này dựng lại cả danh sách) rồi ghi THẲNG vào buffer panel bằng `setbufline()` — KHÔNG `wincmd` sang panel, nên không cắt phiên gõ, con trỏ không nhảy, không đụng bề ngang/NERDTree. Chỉ ghi những dòng thật sự khác, và chỉ khi số dòng panel không đổi (mở/đóng buffer thì để đường refresh đầy đủ lo). Visual/Select/Replace vẫn hoãn tới `InsertLeave`; Vim < 8.1 (không có `setbufline()`) cũng giữ hành vi cũ. Tắt hẳn: `let g:winlist_patch_insert = 0`; đổi nhịp: `let g:winlist_patch_insert_ms = 400`.')
     call add(l:L, '  • WinList         LUÔN hiển thị ở mọi tab (cột trái, full height) Dòng tiêu đề `=== Tab N  [x split] ===...` được ĐỆM `=` cho vừa ĐÚNG bề ngang panel; Tab-ID (trước đây nối sau dấu `§`) không còn in ra nữa -> không bị wrap thành dòng `====` thừa. Panel WRAP (`wrap linebreak`): tên test/file dài thì xuống dòng, không bị cắt cụt ở mép panel.  Dòng active được đệm space tới textw-1 nên nền xanh phủ kín hàng mà không tràn.')
     call add(l:L, '  • ĐƯỜNG DẪN dưới mỗi tên file: mặc định RÚT GỌN còn 5 thành phần cuối (`…/trunk/verification/switch/tests/phase_soc`). Muốn hiện ĐẦY ĐỦ (file + đường dẫn, `~` thay cho $HOME): let g:winlist_full_path = 1     (mặc định 0) Panel wrap nên đường dẫn dài tự xuống dòng, không bị cắt.')
-    call add(l:L, '  • `wl`            Bật/tắt WinList (KHÔNG ảnh hưởng NERDTree). TẮT')
+    call add(l:L, '  • TERMINAL MANG SỐ `0`, ĐỨNG ĐẦU KHỐI TAB (v7.264): `> 0: [terminal]` + dòng `(shell)` in TRƯỚC file, các file vẫn đánh số `1`, `2`, `3`… như cũ (v7.263: terminal chen vào cuối và ăn mất số `2`, `3`). Vì mỗi tab chỉ mở được MỘT cửa sổ terminal (dải terminal là một hàng ngang) nên terminal không chiếm số của file, và cũng KHÔNG tính vào `[N splits]` trên header — `[1 split]` = đúng 1 file dù panel liệt kê cả terminal. `Enter`/double-click vào dòng `0: [terminal]` vẫn nhảy sang cửa sổ terminal (nhánh riêng ở đầu `WinListJump()`).')
+    call add(l:L, '  • `wl`            Bật/tắt WinList (KHÔNG ảnh hưởng NERDTree). ĐI ĐÔI với panel TERMLIST (v7.241): `CombinedPanelClose()` gọi `s:TermListHide()`, `CombinedPanelOpen()` dựng lại panel termlist dưới WinList rồi trả focus về cửa sổ cũ; không có WinList thì `s:TermListAttach()` KHÔNG tạo panel (không còn cột lẻ). TẮT')
     call add(l:L, '     = tắt LUÔN mọi tính năng: `g:winlist_enabled = 0` -> tab mới')
     call add(l:L, '     không tự dựng panel, mọi hàm refresh thoát ngay, không còn')
     call add(l:L, '     double-click. Bật lại bằng `wl`/`:WinList` -> `g:winlist_enabled')
@@ -5421,6 +5566,7 @@ function! s:VimrcManualContent() abort
     call add(l:L, '  • Inside panel: `Enter` / double-click jumps to entry, `q` closes, `r` refreshes')
     call add(l:L, '  • DOUBLE-CLICK tự phát hiện, KHÔNG phụ thuộc `<2-LeftMouse>` của Vim: `<LeftMouse>` map sang chính nó + `s:WinListClick()`; 2 click cùng dòng trong `g:winlist_dblclick_ms` (mặc định 1200ms, KHÔNG dùng `&mousetime` -> VNC/NFS chậm vẫn ăn) -> nhảy. `<2-LeftMouse>` vẫn map tới `WinListMouseJump()`; `s:WinListJumpEntry()` chặn nhảy 2 lần trong 0.25s. Click vào DÒNG PATH cũng nhảy (tự lùi lên dòng entry gần nhất ≤ 3 dòng).')
     call add(l:L, '  • CHUỘT TRONG PANEL: chỉ map `<LeftMouse>` (dời con trỏ + tự phát hiện double-click) và `<2-LeftMouse>`. KHÔNG map `<LeftDrag>`, `<LeftRelease>`, `x<LeftMouse>` — chặn sự kiện kéo/nhả chuột làm GUI kẹt trạng thái "đang kéo" -> treo khi bôi đen. Chống Select mode bằng option `setlocal selectmode=` (bôi đen vẫn chạy, chỉ là Visual thường).')
+    call add(l:L, '  • PANEL KHÔNG VÀO ĐƯỢC INSERT MODE (v7.264): WinList và termlist là buffer `nofile` chỉ để xem, vào Insert ở đó chỉ sinh `E21: Cannot make changes, ''modifiable'' is off` (termlist thì còn nháy panel). `s:PanelLockInsert()` map `<buffer>` các phím MỞ INSERT -> `<Nop>`: `i I a A o O R gR s S c C gi gI` (chỉ Normal mode, phạm vi buffer nên THẮNG cả `<Nop>` toàn cục của `.gvimrc`, và chạy cả trong `vim`). Phím của panel KHÔNG bị đụng: `Enter` / `<LeftMouse>` / `<2-LeftMouse>` (WinList) và `Enter` / `<2-LeftMouse>` / `n` / `r` / `d` / `q` (termlist) -> double-click và Enter vẫn nhảy đích. Lưới an toàn cho đường khác (`:startinsert`, plugin): autocmd `InsertEnter` -> `:stopinsert`, thoát Insert ngay, không kịp ghi gì.')
     call add(l:L, '  • NHẢY TỐI ĐA 1 LẦN ĐỔI TAB: `s:WinListGoWindow()` chỉ thử tab in trên header, KHÔNG quét mọi tab (mỗi `tabnext` phải vẽ lại cả tab -> VNC/NFS thành treo vài giây).')
     call add(l:L, '  • NHẢY ĐÚNG CỬA SỔ SPLIT: `s:WinListWindowInTab()` chọn cửa sổ có số hiển thị trùng dòng entry (không chỉ "cửa sổ đầu tiên chứa file"). Ưu tiên tab ghi trên header, rồi mới tab hiện tại.')
     call add(l:L, '  • CON TRỎ KHÔNG Ở LẠI PANEL: `s:WinListRefocusTick()` (1.5s, đổi bằng `g:winlist_refocus_ms`) đưa con trỏ về cửa sổ nội dung nếu bạn chỉ click panel mà không làm gì; `s:WinListReassertTick()` bám lại buffer đích 4 nhịp (~750ms) sau khi nhảy, và panel của tab đích bị HOÃN 500ms để không chen ngang lúc nhảy.')
@@ -5459,6 +5605,7 @@ function! s:VimrcManualContent() abort
     call add(l:L, '  • `<F3>`  Hỏi tên rồi lưu: `Enter` = tên mặc định (session-<ngày giờ>.json), gõ tên = session-<tên>-<ngày giờ>.json, `Ctrl-C` = huỷ. Tên hiện trong ngoặc [] ở picker.')
     call add(l:L, '  • Thoát GVim (nút X hay `:q`) KHÔNG hỏi và KHÔNG tự lưu gì — việc lưu là do anh bấm F3')
     call add(l:L, '  • `:SaveSession [tên]`  Lưu tay, có thể kèm tên')
+    call add(l:L, '  • KHÔNG LƯU TERMINAL (v7.238): `s:SnapshotTabLayout()` bỏ mọi cửa sổ `buftype=terminal` (và panel `__TermList__`), session chỉ ghi FILE đang mở; tab nào CHỈ có terminal thì bỏ luôn cả tab. Hàm: `<F3>` -> `s:AskNameAndSave()` -> `s:SaveSession()` -> `s:SessionSnapshot()` -> `s:SnapshotTabLayout()`. (Còn "stack file đã đóng" là ngăn xếp của `Ctrl-W` / khôi phục bằng `Ctrl-Shift-T` -> `ReopenLastClosed()` — khác F3.)')
     call add(l:L, '  • Session lưu trong `~/.gvim_sessions/session-YYYYmmdd-HHMMSS.json` gồm mọi tab + mọi split: đúng thứ tự, hướng chia, bề rộng, chiều cao, cửa sổ active. Mỗi cửa sổ lưu FULL PATH của file (kèm `name` để hiển thị) — WinList không nằm trong bản lưu')
     call add(l:L, '  • `<F2>`  TOGGLE danh sách session NGAY TRONG CỬA SỔ HIỆN TẠI (không mở tab mới — thao tác này hay dùng khi vừa mở GVim trống). Bấm F2 lần nữa để đóng. Tên session = ngày giờ lưu, kèm danh sách tab/split; `Enter`/double-click khôi phục, `q` đóng, `r` đọc lại. Chữ trong picker là TIẾNG ANH. KHÔNG map Ctrl-Shift-O: với chữ cái, Vim bỏ qua Shift khi đi cùng Ctrl nên <C-S-o> chính là <C-o> (sẽ đè phím Ctrl-O explorer). Giữ tối đa 20 session.')
     call add(l:L, '')
@@ -5468,10 +5615,15 @@ function! s:VimrcManualContent() abort
     call add(l:L, '  • `F2`   Toggle the session picker (see SESSION section above)')
     call add(l:L, '  • `F3`   Save session (asks for a name; Enter = default)')
     call add(l:L, '  • `F5`   Reload current file (:edit!)')
+    call add(l:L, '  • `F7`   BẬT/TẮT vạch highlight CỘT con trỏ (`set cursorcolumn!`, mặc định TẮT — `set nocursorcolumn`; có báo `cursorcolumn: ON/OFF`). KHÔNG lưu giữa các phiên — mở lại gvim là về TẮT. (`F4`/`F6` vẫn trống.)')
     call add(l:L, '  • `F10`  Toggle GVim menu bar + toolbar')
     call add(l:L, '  • `F11`  FULL MÀN HÌNH ⇄ cửa sổ 1600x900 ở GIỮA màn hình Trạng thái lấy THẬT từ X11 (`xprop -id … _NET_WM_STATE`), không đoán theo biến nhớ: đang KHÔNG full -> bấm F11 là FULL trước; đang full -> bấm F11 mới thu về 1600x900. Độ phân giải: `xrandr --current`, không có thì `xdpyinfo`, cuối cùng 1920x1080 — CACHE lại nên chỉ đọc 1 lần.  Bỏ full + resize gộp trong MỘT lệnh `wmctrl` (không sleep) nên không bị delay. Đổi kích thước: `let g:haoz_win_w = 1600`, `g:haoz_win_h = 900`')
     call add(l:L, '  • `F12`  Copy full file path to clipboard')
-    call add(l:L, '  • `<C-P>` ẨN/HIỆN terminal tích hợp (một shell duy nhất): mở trong split dưới (1/3 màn hình), bấm lần nữa là ẩn (job vẫn chạy), mở lại đúng shell đó. Cần `+terminal` (`:echo has(''terminal'')` = 1). Đóng hẳn: `<C-\><C-N>` rồi `:bwipeout!`.')
+    call add(l:L, '  • `<C-P>` ẨN/HIỆN terminal tích hợp (một shell duy nhất): mở trong split dưới (1/4 màn hình), bấm lần nữa là ẩn (job vẫn chạy), mở lại đúng shell đó. Cần `+terminal` (`:echo has(''terminal'')` = 1). Đóng hẳn: `<C-\><C-N>` rồi `:bwipeout!`.')
+    call add(l:L, '  • `<F8>` ĐẢO FOCUS terminal ⇄ cửa sổ code (KHÔNG ẩn cửa sổ, khác `<C-P>`): đang gõ TRONG terminal (Terminal-Job) bấm `<F8>` -> nhảy về cửa sổ code đang làm việc để LĂN CHUỘT / kéo thanh trượt / gõ Vim bình thường (ở Job mode Vim đưa chuột cho shell nên cuộn không ăn); bấm `<F8>` lần nữa -> nhảy vào cửa sổ terminal và bật Terminal-Job luôn, không phải bấm `i`. Hàm: `HaozTermFocusToggle()`; map ở cả Normal / Insert / Terminal mode.')
+    call add(l:L, '  • PANEL TERMINAL RIÊNG (kiểu WinList) + NHIỀU TERMINAL: DẢI TERMINAL (v7.247): cửa sổ terminal là MỘT HÀNG NGANG (`botright N split`) nằm DƯỚI TẤT CẢ cột split -> `:vs` chỉ tách vùng code ở trên, dải terminal không bị chia nhỏ; panel `__TermList__` là ô TRÁI của chính dải đó (`vertical leftabove new` NGAY TRONG cửa sổ terminal — KHÔNG dùng `vertical topleft` vì `topleft` chèn ở mép trái màn hình, đè lên cột WinList). Panel cũng KHÔNG hiện thành dòng trong WinList chính (v7.233: `WinListIsWinList()`/`WinListIsSpecial()`/`s:IsPanelBuf()` đều coi `__TermList__` là panel). Mở terminal mới bằng `<F9>` (mọi mode) hoặc `n` trong panel — MỖI terminal là MỘT buffer `:terminal`, cửa sổ terminal chỉ hiện 1 cái tại một thời điểm nên KHÔNG sinh thêm split, layout không bung. GIỐNG WINLIST (v7.239): dòng đang hiện được ĐỆM space hết bề ngang panel nên nền xanh `WinListActive` phủ kín cả hàng (không chỉ hết chữ), panel TẮT `cursorline` (v7.244: CursorLine xám đè nền xanh của dòng active), dòng đang chọn dùng marker `>` + nhóm `TermListActive` = LINK sang `WinListActive` (nền `#003366`, chữ trắng bold; dấu `>` ĐỎ `#E06C75` = `TermListActiveMark` → `WinListActiveMark`, v7.266 — trước đây `>` rơi về màu trắng nên khác WinList; số thứ tự = `TermListActiveNum` → `WinListActiveNum`, xanh trên nền xanh), dòng thường: số thứ tự xanh lá (`TermListHead` → `WinListNumber`), TÊN terminal màu CHỮ THƯỜNG y như tên file trong WinList (`TermListName` → `Normal`, v7.264 — trước đây link sang `WinListHeader` nên xanh `#61afef`, nhìn hai panel cạnh nhau thấy lệch tông), và chữ `TERMINAL` ở dòng tiêu đề cũng xanh `#61afef` (`TermListHeader` → `WinListHeader`, số lượng `(n)` VÀNG `TermListHeaderNum` → `WinListSplitCnt` — đúng nhóm `[N splits]` của WinList, v7.264) — dùng `nextgroup` vì `\zs` không chạy trong `:syntax match`; các link này ở `s:TermListColors()`, tự nối lại sau `ColorScheme` (v7.254/7.256), và CON TRỎ TỰ RỜI PANEL — vào panel bằng chuột mà không làm gì thì sau `g:termlist_refocus_ms` (mặc định 2000ms) tự về cửa sổ terminal + bật Terminal-Job (`s:TermListRefocusSoon()`; đang Insert/Visual/command-line như lúc bấm `r` thì không nhảy). KÍCH THƯỚC (v7.253): dải terminal cao `max([8, lines/4])` = 1/4 màn hình, panel termlist CAO đúng bằng cửa sổ terminal + RỘNG đúng bằng cột WinList; bấm `Enter` `Enter` (căn đều) thì `wincmd =` xong `s:TermAreaFixHeights()` canh lại CẢ cao lẫn rộng cho panel. Statusline panel viết ngắn `n:new r:name q:quit` (bỏ tiền tố 【termlist】 vì panel hẹp, chữ dài bị Vim cắt từ bên trái). Thân panel KHÔNG in dòng gợi ý phím nữa (đã có trên statusline của panel). Trong panel: `<CR>`/double-click = hiện terminal ở dòng đó, `r` = ĐẶT TÊN cho terminal ở dòng đó (tên lưu ở buffer variable `b:haoz_term_name`, sống qua ẩn/hiện; để trống rồi Enter = bỏ tên, quay lại title shell tự đặt; tên cũng hiện ở statusline cửa sổ terminal), `d` = đóng hẳn (kill job), `q` = ĐÓNG riêng panel termlist (ẩn/hiện cả vùng đã có `<C-P>`, v7.242). Panel đặt `buftype=nofile` nên WinList chính KHÔNG liệt kê nó.')
+    call add(l:L, '  • STATUSLINE của panel WinList / panel termlist / cửa sổ terminal (v7.251): KHÔNG nhúng `%#nhóm#` nữa — Vim tự tô `StatusLine` cho cửa sổ ĐANG FOCUS và `StatusLineNC` (xám) cho cửa sổ khác, Y HỆT statusline của cửa sổ code. Trước đây nhúng nhóm riêng (HaozTermSL…) nên Vim luôn vẽ màu đó kể cả khi không focus, và `g:statusline_winid` không có trên Vim cũ. Đổi màu = đổi `StatusLine`/`StatusLineNC` (hàm `s:StatusLineColors()`).')
+    call add(l:L, '  • `<BS>` (ĐANG GÕ TRONG TERMINAL) ép gửi `0x7f`: GVim gửi Backspace cho job là `0x08` (`^H`), app raw mode (`claude`, `fzf`, `less`, node/ink) thường chỉ hiểu `0x7f` nên bấm như không bấm. App nào cần `^H` thì `:let g:haoz_term_bs_ctrl_h = 1`. Kiểm tra byte: chạy `cat -v` trong terminal rồi bấm Backspace — `^?` = 0x7f (đúng), `^H` = 0x08.')
     call add(l:L, '  • THANH CUỘN NGANG: `set guioptions+=b` (bottom scrollbar) trong khối `has(''gui_running'')`; thanh dọc vẫn giữ nguyên. Thanh ngang chỉ chạy khi buffer `nowrap` và dòng dài hơn cửa sổ.')
     call add(l:L, '  • `Alt-Z` Toggle line wrap — MẶC ĐỊNH **NOWRAP cho MỌI file** (`set nowrap`; `linebreak` + `breakindent` + `↪` vẫn giữ, chỉ hiện khi bạn bật wrap.  *.md cũng nowrap khi mở lần đầu)')
     call add(l:L, '  • *.md + AUTOREAD: mặc định md (`nowrap`, `shiftwidth=4`) CHỈ đặt LẦN ĐẦU buffer được nạp (`s:MdBufferDefaults()` + cờ `b:haoz_md_defaults`). Trước đây autocmd chạy ở mọi `BufReadPost`/`WinEnter` nên sau mỗi lần file bị ghi lại từ ngoài, `wrap` bạn tự bật bị đè về 0. Giờ bật wrap là giữ nguyên.')
@@ -5583,6 +5735,9 @@ function! s:TermWake(buf) abort
         silent! call term_wait(a:buf, 15)
     endif
     silent! startinsert
+    " (v7.257) xoá dòng thông báo còn sót (vd `--No lines in buffer--`,
+    " `[Modified]`) khi vừa chuyển sang cửa sổ terminal
+    silent! echo ''
     call timer_start(30, {-> s:TermEnsureJob(a:buf)})
 endfunction
 
@@ -5594,7 +5749,23 @@ function! s:TermSetupWindow(buf) abort
     " toàn màn hình. Muốn dùng terminal thì đã tự vào Job mode (WinEnter).
     nnoremap <silent> <buffer> <2-LeftMouse>  <Nop>
     nnoremap <silent> <buffer> <C-LeftMouse>  <Nop>
-    setlocal statusline=\ 【terminal】\ <C-P>\ an/hien
+    " statusline: để Vim tự tô StatusLine (focus) / StatusLineNC (không focus)
+    setlocal statusline=\ [terminal%{HaozTermTitle()}]\ Ctrl\ P:\ toggle\ termlist+terminal
+endfunction
+
+" Cửa sổ CODE để tách vùng terminal: ưu tiên buffer đang làm việc, rồi cửa
+" sổ nội dung đầu tiên (bỏ panel WinList/TermList/NERDTree). Tách từ ĐÂY (chứ
+" không phải `botright` từ cửa sổ bất kỳ) thì terminal nằm trong CÙNG CỘT với
+" code -> bề ngang terminal = bề ngang code, không chạy dưới cột panel.
+function! s:TermAnchorWin() abort
+    let l:lb = get(g:winlist_last_active, tabpagenr(), -1)
+    if l:lb > 0 && bufexists(l:lb) && getbufvar(l:lb, '&buftype') ==# ''
+        let l:w = bufwinnr(l:lb)
+        if l:w != -1
+            return l:w
+        endif
+    endif
+    return WinListFindNormalWin()
 endfunction
 
 function! s:TermShowBuf(buf) abort
@@ -5603,10 +5774,24 @@ function! s:TermShowBuf(buf) abort
     " nhảy về buffer khác (và `startinsert` rơi vào cửa sổ code).
     silent! call WinListRefreshAllTabs()
 
-    let l:h = max([8, &lines / 3])
+    let l:h = max([8, &lines / 4])
+    let l:aw = s:TermAnchorWin()
+    if l:aw != -1
+        execute 'noautocmd ' . l:aw . 'wincmd w'
+    endif
+    " `botright` = DẢI NGANG hết bề rộng, nằm DƯỚI TẤT CẢ cột split (v7.247).
+    " Nhờ vậy về sau mở `:vs` chỉ tách vùng code ở trên, dải terminal không bị
+    " chia nhỏ theo từng cột.
     execute 'botright ' . l:h . 'split'
-    execute 'buffer ' . a:buf
+    execute 'silent! buffer ' . a:buf
     call s:TermSetupWindow(a:buf)
+    let s:term_last_buf = a:buf
+    " cột panel danh sách terminal bên trái (tạo nếu chưa có)
+    call s:TermListAttach()
+    let l:tw = s:TermWinNr()
+    if l:tw != -1
+        execute 'noautocmd ' . l:tw . 'wincmd w'
+    endif
     call s:TermWake(a:buf)
 endfunction
 
@@ -5628,24 +5813,39 @@ function! HaozTermOpen() abort
 
     let l:tw = s:TermWinNr()
     if l:tw != -1
+        " vùng terminal đã hiện: bảo đảm có panel rồi mới wake
+        let s:term_last_buf = winbufnr(l:tw)
         execute 'noautocmd ' . l:tw . 'wincmd w'
-        call s:TermWake(winbufnr(l:tw))
+        call s:TermListAttach()
+        let l:tw = s:TermWinNr()
+        if l:tw != -1
+            execute 'noautocmd ' . l:tw . 'wincmd w'
+            call s:TermWake(winbufnr(l:tw))
+        endif
         return
     endif
 
-    let l:b = s:TermFirstBuf()
+    let l:b = (s:term_last_buf > 0 && bufexists(s:term_last_buf))
+        \ ? s:term_last_buf : s:TermFirstBuf()
     if l:b != -1
         call s:TermShowBuf(l:b)
         return
     endif
 
-    let l:h = max([8, &lines / 3])
+    let l:h = max([8, &lines / 4])
+    let l:aw = s:TermAnchorWin()
+    if l:aw != -1
+        execute 'noautocmd ' . l:aw . 'wincmd w'
+    endif
+    " DẢI NGANG dưới tất cả split (v7.247), xem `s:TermShowBuf()`
     execute 'botright ' . l:h . 'split'
     execute 'terminal ++curwin'
     call s:TermSetupWindow(bufnr('%'))
     let l:tb = bufnr('%')
+    let s:term_last_buf = l:tb
     silent! call WinListRefreshAllTabs()
-    let l:w = bufwinnr(l:tb)
+    call s:TermListAttach()
+    let l:w = s:TermWinNr()
     if l:w != -1
         execute 'noautocmd ' . l:w . 'wincmd w'
     endif
@@ -5698,6 +5898,9 @@ function! HaozTermToggle() abort
         endif
     endif
 
+    " đóng luôn cột panel danh sách terminal (nếu có)
+    call s:TermListHide()
+
     " focus về CỬA SỔ CODE
     let l:back = -1
     let l:lastbuf = get(g:winlist_last_active, tabpagenr(), -1)
@@ -5732,6 +5935,69 @@ tnoremap <silent> <M-Left>  <C-\><C-n>:call WinListNavLeft()<CR>
 tnoremap <silent> <M-Right> <C-\><C-n>:call WinListNavRight()<CR>
 tnoremap <silent> <C-w>     <C-\><C-n><C-w>
 
+" ── <F8> ĐẢO FOCUS: TERMINAL ⇄ CỬA SỔ CODE ────────────────────────────────
+" Ở Terminal-Job mode Vim đưa CHUỘT cho shell nên lăn chuột / kéo thanh trượt
+" không tác dụng lên Vim; mà muốn gõ lệnh shell thì buộc phải ở Job mode.
+" <F8> đảo qua lại hai trạng thái đó (KHÔNG ẩn cửa sổ, khác `<C-P>`):
+"   • đang đứng trong cửa sổ terminal -> nhảy về cửa sổ code (đúng buffer
+"     đang làm việc) để lăn chuột, kéo thanh trượt, gõ Vim bình thường;
+"   • đang ở cửa sổ code / panel     -> nhảy vào cửa sổ terminal và bật
+"     Terminal-Job ngay (gõ lệnh luôn, không phải bấm `i`).
+function! HaozTermFocusToggle() abort
+    if !exists(':terminal')
+        echo 'Vim nay khong co :terminal (can Vim >= 8.0.1795 co +terminal)'
+        return
+    endif
+
+    " ĐANG Ở TERMINAL -> thoát ra cửa sổ code
+    if &buftype ==# 'terminal'
+        let l:back = -1
+        let l:lastbuf = get(g:winlist_last_active, tabpagenr(), -1)
+        if l:lastbuf > 0 && getbufvar(l:lastbuf, '&buftype') ==# ''
+            let l:back = bufwinnr(l:lastbuf)
+        endif
+        if l:back == -1
+            for l:i in range(1, winnr('$'))
+                let l:bn = winbufnr(l:i)
+                if !WinListIsWinList(l:bn) && !WinListIsNERDTree(l:bn)
+                    \ && getbufvar(l:bn, '&buftype') ==# ''
+                    let l:back = l:i
+                    break
+                endif
+            endfor
+        endif
+        if l:back != -1
+            execute 'noautocmd ' . l:back . 'wincmd w'
+            call s:TermLog('f8: ra cua so code, win ' . l:back)
+        endif
+        return
+    endif
+
+    " ĐANG Ở CODE / PANEL -> vào cửa sổ terminal + Terminal-Job
+    let l:tw = s:TermWinNr()
+    if l:tw == -1
+        call HaozTermOpen()
+        call s:TermLog('f8: chua co terminal -> mo moi')
+        return
+    endif
+    execute 'noautocmd ' . l:tw . 'wincmd w'
+    call s:TermWake(winbufnr(l:tw))
+    call s:TermLog('f8: vao terminal, win ' . l:tw)
+endfunction
+nnoremap <silent> <F8> :call HaozTermFocusToggle()<CR>
+inoremap <silent> <F8> <Esc>:call HaozTermFocusToggle()<CR>
+tnoremap <silent> <F8> <C-\><C-n>:call HaozTermFocusToggle()<CR>
+
+" ── <BS> TRONG TERMINAL — app chạy RAW mode (claude, fzf, less, node/ink) ──
+" GVim gửi phím Backspace cho job dưới dạng 0x08 (`^H`); shell readline thì
+" nhận cả `^H` lẫn `^?`, nhưng app raw mode thường CHỈ hiểu 0x7f (`^?`) ->
+" bấm Backspace như không bấm. Mapping dưới ép lại đúng một byte 0x7f.
+" Chỉ áp dụng khi đang gõ TRONG terminal; Normal/Insert mode của Vim không đổi.
+" App nào lại cần 0x08 thì `:let g:haoz_term_bs_ctrl_h = 1` (hoặc đổi số 8/127).
+" Kiểm tra nhanh byte Vim gửi: chạy `cat -v` trong terminal rồi bấm Backspace —
+" ra `^?` là 0x7f (đúng), ra `^H` là 0x08.
+tnoremap <silent> <expr> <BS> get(g:, 'haoz_term_bs_ctrl_h', 0) ? nr2char(8) : nr2char(127)
+
 " Đang ở Terminal-Job thì chuột bị đưa cho shell -> bấm vào panel/tab không
 " được. Thoát về Normal rồi để Vim xử lý cú click như bình thường.
 
@@ -5746,3 +6012,450 @@ tnoremap <silent> <C-PageUp>   <C-\><C-n>:tabprevious<CR>
 tnoremap <silent> <C-t>        <C-\><C-n>:tabnew<CR>
 
 nnoremap <silent> <F1> :call ToggleVimrcManual()<CR>
+
+" ═══════════════════════════════════════════════════════════════════════════
+" PANEL DANH SÁCH TERMINAL (kiểu WinList) + NHIỀU TERMINAL — v7.229
+" ───────────────────────────────────────────────────────────────────────────
+" Vùng terminal = [ panel __TermList__ | cửa sổ terminal ], cả hai nằm trong
+" split dưới (1/4 màn hình). MỖI terminal là MỘT buffer `:terminal`; cửa sổ
+" terminal chỉ hiển thị 1 buffer tại một thời điểm, nên mở nhiều terminal
+" KHÔNG sinh thêm split (layout không bung) — chuyển nhau bằng panel.
+"   • `<F9>` ở bất cứ đâu     — TERMINAL MỚI (shell mới), nhảy vào gõ luôn
+"   • panel `n`               — terminal mới
+"   • panel `<CR>`/double-click — hiện terminal ở dòng đó
+"   • panel `d`               — đóng hẳn terminal ở dòng đó (kill job)
+"   • panel `q`               — ẩn cả vùng terminal (như `<C-P>`)
+"   • `<C-P>`                 — ẩn/hiện vùng terminal (panel đi kèm)
+"   • `<F8>`                  — đảo focus terminal ⇄ cửa sổ code
+let s:tlist_name    = '__TermList__'
+let s:tlist_width   = 22
+let s:term_last_buf = -1
+
+" Nền statusline của PANEL terminal + CỬA SỔ terminal — hoạt động GIỐNG
+" statusline của WinList: CHỈ khi cửa sổ ĐANG FOCUS mới có nền hồng sakura
+" `#ffb7c5` + chữ xanh `#00ffff` (đúng cặp màu `WinListSLLabel`); không focus
+" thì xám `#6c6c6c` trên `#1c1c1c` y như `StatusLineNC` (v7.243).
+" Nhóm màu của panel termlist — LINK sang nhóm của WinList để luôn cùng bộ
+" màu (dòng active = nền xanh `WinListActive`). Đăng ký lại mỗi lần đổi
+" colorscheme vì colorscheme có thể xoá link. (v7.254: link này từng bị mất
+" khi dọn code -> dòng đang chọn của termlist không có nền xanh.)
+" v7.264: nội dung termlist dùng ĐÚNG bảng màu của nội dung WinList — số thứ
+" tự xanh lá, TÊN terminal màu chữ thường (như tên file), số lượng `(n)` vàng
+" (như `[N splits]`), dòng gợi ý hồng mờ (như `(shell)`).
+function! s:TermListColors() abort
+    silent! highlight! link TermListActive    WinListActive
+    " dấu `>` của dòng đang chọn = ĐỎ như WinList (v7.266)
+    silent! highlight! link TermListActiveMark WinListActiveMark
+    silent! highlight! link TermListActiveNum WinListActiveNum
+    silent! highlight! link TermListHeader    WinListHeader
+    " số lượng terminal `(n)` = VÀNG, đúng nhóm `[N splits]` của WinList
+    silent! highlight! link TermListHeaderNum WinListSplitCnt
+    " TÊN terminal = màu CHỮ THƯỜNG, y như tên file trong WinList (v7.264:
+    " trước đây link sang `WinListHeader` nên tên terminal XANH #61AFEF, khác
+    " hẳn danh sách file — nhìn hai panel cạnh nhau thấy lệch tông).
+    silent! highlight! link TermListName   Normal
+    silent! highlight! link TermListHead   WinListNumber
+    " dòng gợi ý `(chưa có terminal)` = mờ, đúng vai trò dòng `(shell)` của WinList
+    silent! highlight! link TermListHint   WinListTerminalDim
+endfunction
+silent! call s:TermListColors()
+augroup HaozTermListColors
+    autocmd!
+    autocmd ColorScheme * silent! call s:TermListColors()
+augroup END
+
+function! s:TermBufs() abort
+    let l:r = []
+    if exists('*term_list')
+        for l:b in term_list()
+            if bufexists(l:b) && getbufvar(l:b, '&buftype') ==# 'terminal'
+                call add(l:r, l:b)
+            endif
+        endfor
+    endif
+    " Bổ sung buffer kiểu terminal mà `term_list()` KHÔNG liệt kê (job đã thoát)
+    " -> dòng đang hiện vẫn có marker `>` và nền xanh (v7.262).
+    if exists('*getbufinfo')
+        for l:info in getbufinfo()
+            if getbufvar(l:info.bufnr, '&buftype') ==# 'terminal'
+                \ && index(l:r, l:info.bufnr) == -1
+                call add(l:r, l:info.bufnr)
+            endif
+        endfor
+    endif
+    return l:r
+endfunction
+
+function! s:TermLabel(buf) abort
+    " Tên ĐẶT TAY (panel: `r`) thắng title do shell tự đặt.
+    let l:custom = getbufvar(a:buf, 'haoz_term_name', '')
+    if l:custom !=# ''
+        return l:custom
+    endif
+    let l:t = ''
+    if exists('*term_gettitle')
+        try
+            let l:t = term_gettitle(a:buf)
+        catch
+            let l:t = ''
+        endtry
+    endif
+    if l:t ==# ''
+        let l:t = bufname(a:buf)
+    endif
+    return l:t ==# '' ? '(shell)' : l:t
+endfunction
+
+function! s:TermListBuf() abort
+    return bufnr('^' . s:tlist_name . '$')
+endfunction
+
+function! s:TermListWin() abort
+    let l:b = s:TermListBuf()
+    return l:b == -1 ? -1 : bufwinnr(l:b)
+endfunction
+
+" Terminal đang hiện trong vùng (chưa hiện thì buffer dùng lần cuối)
+function! s:TermActiveBuf() abort
+    let l:tw = s:TermWinNr()
+    return l:tw != -1 ? winbufnr(l:tw) : s:term_last_buf
+endfunction
+
+" Ghi danh sách terminal vào panel. Chạy được cả khi panel KHÔNG phải cửa sổ
+" hiện tại (dùng `setbufline()`), nhưng chỉ khi panel đang được hiển thị.
+function! s:TermListRender() abort
+    if s:TermListWin() == -1
+        return
+    endif
+    let l:b    = s:TermListBuf()
+    let l:bufs = s:TermBufs()
+    let l:act  = s:TermActiveBuf()
+    let l:L    = ['▶ TERMINAL (' . len(l:bufs) . ')', '']
+    let l:rows = {}
+    let l:i    = 0
+    " Giống WinList: dòng ĐANG HIỆN được ĐỆM space tới hết bề ngang panel để
+    " nền xanh (WinListActive) phủ kín cả hàng, không chỉ hết chữ.
+    let l:textw = winwidth(s:TermListWin())
+    for l:tb in l:bufs
+        let l:i += 1
+        " marker `>` giống WinList (▸ cũ dễ bị sai do charset/không match syntax)
+        let l:entry = printf('%s%2d %s', l:tb == l:act ? '>' : ' ',
+            \ l:i, s:TermLabel(l:tb))
+        if l:tb == l:act
+            let l:pad = l:textw - 1 - strwidth(l:entry)
+            if l:pad > 0
+                let l:entry .= repeat(' ', l:pad)
+            endif
+        endif
+        call add(l:L, l:entry)
+        let l:rows[len(l:L)] = l:tb
+    endfor
+    if empty(l:bufs)
+        call add(l:L, '   (chưa có terminal)')
+    endif
+    call setbufvar(l:b, '&modifiable', 1)
+    silent! call deletebufline(l:b, 1, '$')
+    silent! call setbufline(l:b, 1, l:L)
+    call setbufvar(l:b, '&modifiable', 0)
+    call setbufvar(l:b, '&modified', 0)
+    call setbufvar(l:b, 'haoz_tlist_rows', l:rows)
+endfunction
+
+function! s:TermListSetup() abort
+    setlocal buftype=nofile bufhidden=hide noswapfile nobuflisted
+    setlocal nonumber norelativenumber nolist signcolumn=no nospell nowrap
+    setlocal winfixwidth winfixheight
+    setlocal filetype=termList
+    " TẮT cursorline (v7.244): `CursorLine` (#363636) ĐÈ nền xanh `WinListActive`
+    " của dòng active -> sau khi bấm chuột chọn terminal, dòng đó bị xám. Panel
+    " không cần cursorline: focus đã hiện bằng statusline sakura/xám.
+    setlocal nocursorline
+    " statusline: để Vim tự tô StatusLine (focus) / StatusLineNC (không focus)
+    setlocal statusline=\ [termlist]\ n:new\ r:name\ q:quit
+    nnoremap <silent> <buffer> <CR>          :call HaozTermListSelect()<CR>
+    nnoremap <silent> <buffer> <2-LeftMouse> :call HaozTermListSelect()<CR>
+    nnoremap <silent> <buffer> n             :call HaozTermNew()<CR>
+    nnoremap <silent> <buffer> r             :call HaozTermListRename()<CR>
+    nnoremap <silent> <buffer> d             :call HaozTermListClose()<CR>
+    " `q` = ĐÓNG riêng panel termlist (giống `q` của WinList); ẨN/HIỆN cả vùng
+    " terminal đã có `<C-P>` nên `q` KHÔNG làm việc đó nữa (v7.242).
+    nnoremap <silent> <buffer> q             :call <SID>TermListHide()<CR>
+    " Panel chỉ để xem: chặn mọi phím mở Insert (v7.264). `<CR>`/`<2-LeftMouse>`
+    " ở trên KHÔNG bị đụng -> vẫn nhảy đích bình thường.
+    call s:PanelLockInsert()
+    if get(b:, 'haoz_tlist_syntax', 0) == 0
+        let b:haoz_tlist_syntax = 1
+        syntax match TermListActive /^>.*$/ contains=TermListActiveMark,TermListActiveNum
+        syntax match TermListActiveNum /\d\+/ contained
+        " dấu `>` của dòng đang chọn: ĐỎ như `WinListActiveMark` (v7.266 — trước
+        " đây không khai báo nên nó rơi về màu TRẮNG của `TermListActive`).
+        syntax match TermListActiveMark /^>/ contained
+        " Khớp theo CHỮ `TERMINAL` (không dựa vào ký tự ▸/▶ để khỏi lệch charset);
+        " chữ xanh như `Tab` của WinList, số lượng `(n)` xanh lá như ô đếm.
+        syntax match TermListHeader    /^.*TERMINAL.*$/ contains=TermListHeaderNum
+        syntax match TermListHeaderNum /(\d\+)/ contained
+        " PHẦN TÊN terminal (sau "▸ 1 ") tô XANH như chữ Tab của WinList. Dùng
+        " `\zs` nên match BẮT ĐẦU ở tên -> dòng active vẫn do TermListActive
+        " (bắt đầu ở cột 0) thắng, giữ nền xanh.
+        " `\zs` KHÔNG dùng được trong `:syntax match` -> dùng `nextgroup`:
+        " phần đầu (số thứ tự) một nhóm, phần TÊN terminal nhóm sau = màu xanh.
+        syntax match TermListHead   /^\s*\d\+\s\+/ nextgroup=TermListName
+        syntax match TermListName   /.\+$/ contained
+        syntax match TermListHint   /^\s*(.*)$/
+    endif
+endfunction
+
+" Nạp buffer panel vào cửa sổ hiện tại + đặt option/mapping của panel.
+function! s:TermListLoad() abort
+    if bufexists(s:tlist_name)
+        execute 'silent! buffer! ' . s:tlist_name
+        call s:TermListSetup()
+        return
+    endif
+    " Cửa sổ mới có thể đang CHIA SẺ buffer với cửa sổ nguồn (WinList) — `:file`
+    " trên buffer đó là ĐỔI TÊN chính nó (sẽ phá `__WindowList__`), nên phải
+    " `:enew!` để có buffer mới rồi mới đặt tên.
+    execute 'silent! enew!'
+    execute 'silent! file ' . s:tlist_name
+    call s:TermListSetup()
+endfunction
+
+" Panel và cửa sổ terminal cao BẰNG NHAU = 1/4 màn hình. Gọi sau khi tạo
+" panel và sau `wincmd =` (Enter-Enter) để hai cửa sổ về đúng cỡ đó.
+function! s:TermAreaFixHeights() abort
+    let l:h   = max([8, &lines / 4])
+    let l:cur = winnr()
+    let l:tw  = s:TermWinNr()
+    if l:tw != -1
+        execute 'noautocmd ' . l:tw . 'wincmd w'
+        silent! execute 'resize ' . l:h
+    endif
+    let l:lw = s:TermListWin()
+    if l:lw != -1
+        execute 'noautocmd ' . l:lw . 'wincmd w'
+        " CAO = đúng cửa sổ terminal (không có terminal thì 1/4 màn hình)
+        let l:th = l:tw != -1 ? winheight(l:tw) : l:h
+        silent! execute 'resize ' . l:th
+        " RỘNG = đúng bề ngang cột WinList (v7.253)
+        let l:wlw = bufwinnr(WinListBufName())
+        let l:ww  = l:wlw != -1 ? winwidth(l:wlw) : s:tlist_width
+        silent! execute 'vertical resize ' . l:ww
+    endif
+    if l:cur >= 1 && l:cur <= winnr('$')
+        execute 'noautocmd ' . l:cur . 'wincmd w'
+    endif
+endfunction
+
+" Tạo (nếu chưa có) panel ở ô TRÁI của DẢI terminal, rồi render.
+" Dải terminal = một HÀNG NGANG nằm dưới TẤT CẢ cột split (v7.247), nên panel
+" nằm ngay dưới cột WinList mà không cần cắt cột đó ra.
+function! s:TermListAttach() abort
+    if s:TermListWin() != -1
+        call s:TermAreaFixHeights()
+        call s:TermListRender()
+        return
+    endif
+    let l:tw = s:TermWinNr()
+    if l:tw == -1
+        return
+    endif
+    " WinList + termlist đi đôi (v7.241): WinList đang tắt thì không dựng panel
+    if bufwinnr(WinListBufName()) == -1
+        return
+    endif
+
+    execute 'noautocmd ' . l:tw . 'wincmd w'
+    " `new` + `vertical` -> buffer MỚI nên không vướng "buffer đã sửa" của
+    " terminal; `noautocmd` để khỏi chạy BufEnter/autosave.
+    " `leftabove` (KHÔNG `topleft`): `vertical topleft` chèn ở MÉP TRÁI MÀN HÌNH,
+    " tức là đè lên cột WinList; `leftabove` chỉ tách ngay bên trái cửa sổ
+    " terminal, gọn TRONG dải ngang.
+    noautocmd vertical leftabove new
+    call s:TermListLoad()
+    execute 'silent! vertical resize ' . s:tlist_width
+    call s:TermAreaFixHeights()
+    call s:TermListRender()
+    let l:tw2 = s:TermWinNr()
+    if l:tw2 != -1
+        execute 'noautocmd ' . l:tw2 . 'wincmd w'
+    endif
+endfunction
+
+function! s:TermListHide() abort
+    let l:lw = s:TermListWin()
+    if l:lw == -1
+        return
+    endif
+    execute 'noautocmd ' . l:lw . 'wincmd w'
+    silent! enew!
+    silent! close
+endfunction
+
+" Dòng dưới con trỏ trong panel -> buffer terminal
+function! s:TermRowBuf() abort
+    return get(get(b:, 'haoz_tlist_rows', {}), line('.'), -1)
+endfunction
+
+" Hiện một terminal trong cửa sổ terminal (không tạo split mới)
+function! s:TermShowInArea(buf) abort
+    let l:tw = s:TermWinNr()
+    if l:tw == -1
+        call s:TermShowBuf(a:buf)
+        return
+    endif
+    execute 'noautocmd ' . l:tw . 'wincmd w'
+    if winbufnr(l:tw) != a:buf
+        execute 'silent! buffer! ' . a:buf
+        call s:TermSetupWindow(a:buf)
+    endif
+    let s:term_last_buf = a:buf
+    call s:TermListAttach()
+    call s:TermListRender()
+    call s:TermWake(a:buf)
+endfunction
+
+function! HaozTermListSelect() abort
+    let l:tb = s:TermRowBuf()
+    if l:tb <= 0
+        return
+    endif
+    call s:TermShowInArea(l:tb)
+endfunction
+
+" `r` trong panel: ĐẶT TÊN cho terminal ở dòng đang đứng. Tên lưu ở buffer
+" variable `b:haoz_term_name` nên sống qua ẩn/hiện (`<C-P>`), mất khi đóng
+" terminal. Để TRỐNG rồi Enter = bỏ tên, quay lại title do shell tự đặt.
+function! HaozTermListRename() abort
+    let l:tb = s:TermRowBuf()
+    if l:tb <= 0
+        return
+    endif
+    let l:old = getbufvar(l:tb, 'haoz_term_name', '')
+    let l:new = input('Tên cho terminal: ', l:old)
+    if l:new ==# l:old
+        return
+    endif
+    call setbufvar(l:tb, 'haoz_term_name', l:new)
+    call s:TermListRender()
+endfunction
+
+" Tiêu đề terminal cho statusline của cửa sổ terminal: ` · <tên>` nếu có đặt.
+function! HaozTermTitle() abort
+    let l:n = get(b:, 'haoz_term_name', '')
+    return l:n ==# '' ? '' : ' · ' . l:n
+endfunction
+
+function! HaozTermListClose() abort
+    let l:tb = s:TermRowBuf()
+    if l:tb <= 0
+        return
+    endif
+    let l:act     = s:TermActiveBuf()
+    let l:others  = filter(copy(s:TermBufs()), 'v:val != ' . l:tb)
+    if l:tb == l:act && !empty(l:others)
+        call s:TermShowInArea(l:others[0])
+    endif
+    silent! execute 'bwipeout! ' . l:tb
+    if l:tb == s:term_last_buf
+        let s:term_last_buf = -1
+    endif
+    if l:tb == l:act && empty(l:others)
+        " vừa đóng terminal CUỐI -> dọn luôn vùng terminal
+        let l:tw = s:TermWinNr()
+        if l:tw != -1
+            execute 'noautocmd ' . l:tw . 'wincmd w'
+            silent! enew!
+            silent! close
+        endif
+        call s:TermListHide()
+        silent! call WinListRefreshAllTabs()
+        return
+    endif
+    call s:TermListRender()
+    silent! call WinListRefreshAllTabs()
+endfunction
+
+" Terminal MỚI (shell mới) — dùng cho `<F9>` và `n` trong panel
+function! HaozTermNew() abort
+    if !exists(':terminal')
+        echo 'Vim nay khong co :terminal (can Vim >= 8.0.1795 co +terminal)'
+        return
+    endif
+    let l:tw = s:TermWinNr()
+    if l:tw == -1
+        " chưa hiện vùng terminal -> hiện lại terminal cũ, chưa có thì tạo
+        let l:b = (s:term_last_buf > 0 && bufexists(s:term_last_buf))
+            \ ? s:term_last_buf : s:TermFirstBuf()
+        if l:b != -1
+            call s:TermShowBuf(l:b)
+        else
+            call HaozTermOpen()
+        endif
+        let l:tw = s:TermWinNr()
+        if l:tw == -1
+            return
+        endif
+    endif
+    execute 'noautocmd ' . l:tw . 'wincmd w'
+    execute 'terminal ++curwin'
+    call s:TermSetupWindow(bufnr('%'))
+    let s:term_last_buf = bufnr('%')
+    call s:TermListAttach()
+    call s:TermListRender()
+    call s:TermWake(s:term_last_buf)
+    call s:TermLog('terminal moi buf=' . s:term_last_buf)
+endfunction
+
+nnoremap <silent> <F9> :call HaozTermNew()<CR>
+inoremap <silent> <F9> <Esc>:call HaozTermNew()<CR>
+tnoremap <silent> <F9> <C-\><C-n>:call HaozTermNew()<CR>
+
+" CON TRỎ KHÔNG Ở LẠI PANEL (giống WinList): vào panel bằng chuột rồi không làm
+" gì thì sau `g:termlist_refocus_ms` (mặc định 2000ms) con trỏ tự về cửa sổ
+" terminal và bật Terminal-Job; không có cửa sổ terminal thì về cửa sổ code.
+let s:tlist_refocus_timer = -1
+
+function! s:TermListRefocusSoon() abort
+    if s:tlist_refocus_timer != -1
+        call timer_stop(s:tlist_refocus_timer)
+    endif
+    let s:tlist_refocus_timer = timer_start(
+        \ get(g:, 'termlist_refocus_ms', 2000), {-> s:TermListRefocusTick()})
+endfunction
+
+function! s:TermListRefocusTick(...) abort
+    let s:tlist_refocus_timer = -1
+    if &filetype !=# 'termList'
+        return
+    endif
+    " đang Insert/Visual/Select/Terminal/command-line (vd `r` đổi tên đang hỏi)
+    " thì để yên
+    if mode() =~# '^[iRvVsSt!c]'
+        return
+    endif
+    let l:tw = s:TermWinNr()
+    if l:tw != -1
+        execute 'noautocmd ' . l:tw . 'wincmd w'
+        call s:TermWake(winbufnr(l:tw))
+        return
+    endif
+    let l:aw = s:TermAnchorWin()
+    if l:aw != -1
+        execute 'noautocmd ' . l:aw . 'wincmd w'
+    endif
+endfunction
+
+augroup HaozTermList
+    autocmd!
+    autocmd WinEnter * if &filetype ==# 'termList'
+        \ | silent! call s:TermListRender()
+        \ | silent! call s:TermListRefocusSoon()
+        \ | endif
+    autocmd BufEnter * if &buftype ==# 'terminal'
+        \ | let s:term_last_buf = bufnr('%')
+        \ | silent! call s:TermListRender()
+        \ | endif
+    " statusline đổi màu theo FOCUS (như WinList): cửa sổ đang focus -> nền
+    " sakura, các cửa sổ còn lại -> xám. Quét lại cả tab nên đi qua cửa sổ nào
+    " cũng đúng (kể cả khi focus nhảy bằng chuột hay bằng mapping).
+augroup END
