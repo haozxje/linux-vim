@@ -4,7 +4,7 @@
 
 Bộ cấu hình Vim & GVim cá nhân, chạy tốt trên **Linux/X11** (đã dùng hằng ngày trên máy VNC). Mục tiêu: đọc/ghi chú nhanh, ít bấm nhầm, và **không lag** khi mở nhiều tab.
 
-> Trong GVim bấm **`F1`** để xem manual đầy đủ (bản trong file này là bản rút gọn cho > người mới).
+> Trong GVim bấm **`F1`** để xem manual đầy đủ (bản trong file này là bản rút gọn cho > người mới). 
 
 ---
 
