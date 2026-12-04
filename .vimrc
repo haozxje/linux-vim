@@ -1,7 +1,7 @@
 " ╔══════════════════════════════════════════════════════════════════════════╗
 " ║  Author   : haozxje                                                      ║
-" ║  Version  : 7.287                                                        ║
-" ║  Modified : 2026-12-03                                                   ║
+" ║  Version  : 7.293                                                        ║
+" ║  Modified : 2026-12-04                                                   ║
 " ║  Desc     : Personal GVIM configuration — themes, keymaps, WinList       ║
 " ║             (always-on) + on-demand NERDTree, statusline with            ║
 " ║             [CL:TL], panel-aware tab label & window title, diff,         ║
@@ -880,11 +880,38 @@ highlight Visual       guibg=#003366
 
 highlight Folded     ctermfg=White ctermbg=DarkBlue guifg=#ffffff guibg=#003366
 highlight Search     guibg=#003366 guifg=NONE gui=NONE ctermbg=DarkBlue ctermfg=NONE
-highlight VertSplit  guifg=#00ffff guibg=#191E2A
+" (v7.293) VẠCH CHIA DỌC: ký tự `|` = XANH MUTED `#2f5d87` (sáng hơn nền MỘT
+" chút, không chói như cyan `#00ffff`), nền cột = NAVY `#001933` đúng bằng
+" `guibg` của `StatusLine` (bạn haozxje chốt 2026-12-04).
+" PHÂN BIỆT hai màu: `guifg` = màu KÝ TỰ `|`, `guibg` = màu CỘT nền — nên
+" `guifg` BẮT BUỘC sáng hơn `guibg`, không thì `|` biến mất (đúng lỗi v7.292:
+" đặt `guifg=#001933` -> "mất luôn ký hiệu |").
+" Muốn đổi độ tương phản: chỉ sửa hex này Ở CẢ HAI chỗ (dòng dưới + augroup
+" `HaozVertSplit`). Nhạt hơn: `#244a6d`. Đậm/rõ hơn: `#61AFEF`.
+" LỊCH SỬ: v7.291 từng đổi sakura `#ffb7c5` nhưng CHỈ vạch giữa panel termlist
+" và cửa sổ terminal đổi màu; vạch giữa WinList và vùng code vẫn xanh -> vạch
+" đó KHÔNG do `VertSplit` vẽ (nhóm highlight là TOÀN CỤC, một nhóm không thể ra
+" hai màu), đã thôi truy nhóm còn lại theo yêu cầu.
+" `gui=NONE cterm=NONE term=NONE` là BẮT BUỘC: nhóm này mặc định mang
+" `term=reverse cterm=reverse`, để nguyên thì `cterm` ĐẢO fg/bg.
+" (`WinSeparator` chỉ có ở NEOVIM, Vim không có nhóm đó.)
+highlight VertSplit  guifg=#2f5d87 guibg=#001933
+    \ ctermfg=24 ctermbg=17 gui=NONE cterm=NONE term=NONE
 highlight SpecialKey ctermbg=17    guibg=#001933    guifg=#00ffff
 highlight TabLineSel ctermfg=159   ctermbg=0 guifg=#afffff guibg=#000000 cterm=NONE gui=NONE
 highlight TabLine     ctermfg=245  ctermbg=0 guifg=#888888 guibg=#000000 cterm=NONE gui=NONE
 highlight TabLineFill ctermfg=0   ctermbg=0 guifg=#000000 guibg=#000000 cterm=NONE gui=NONE
+
+" `:colorscheme` (kể cả nạp lại `haoz`) sẽ đặt lại `VertSplit` (colors/haoz.vim
+" ghi `guifg=#2c323c`, rồi `s:hi("VertSplit", s:blue, ...)`) -> khai báo lại
+" sau MỖI lần đổi màu để vạch chia dọc giữ đúng bảng màu statusline, không
+" phải bật tay. Sửa màu thì sửa Ở CẢ HAI chỗ (đây và dòng `highlight VertSplit`
+" phía trên).
+augroup HaozVertSplit
+    autocmd!
+    autocmd ColorScheme * highlight VertSplit guifg=#2f5d87 guibg=#001933
+        \ ctermfg=24 ctermbg=17 gui=NONE cterm=NONE term=NONE
+augroup END
 
 let g:netrw_liststyle    = 1
 let g:netrw_banner       = 1
@@ -5584,6 +5611,7 @@ function! s:VimrcManualContent() abort
     call add(l:L, '  • Cửa sổ KHÔNG focus dùng `StatusLineNC`: chữ xám `#6c6c6c` trên nền `#1c1c1c` -> mờ hẳn, nhìn là biết cửa sổ nào đang làm việc.')
     call add(l:L, '  • `s:StatusLineColors()` + autocmd `ColorScheme` -> màu trên KHÔNG bị `colors/haoz.vim` (`StatusLine` = xanh, `StatusLineNC` = xanh) ghi đè lại mỗi lần đổi colorscheme.')
     call add(l:L, '  • Nền statusline đổi theo mode: `#001933` (Normal), cam `#661900` (Insert), xanh lá `#006619` (Replace). CHỮ giữ nguyên `#00ffff` cho cả 3 mode (`s:haoz_sl_insbg` / `s:haoz_sl_repbg` chỉ đổi nền).')
+    call add(l:L, '  • (v7.293) VẠCH CHIA DỌC: ký tự `|` = XANH MUTED `#2f5d87` (sáng hơn nền một chút, KHÔNG dùng cyan `#00ffff` vì quá chói), nền cột = NAVY `#001933` đúng bằng `guibg` của `StatusLine` (bạn haozxje chốt 2026-12-04). PHÂN BIỆT hai màu: `guifg` = màu KÝ TỰ `|`, `guibg` = màu CỘT nền -> `guifg` BẮT BUỘC sáng hơn `guibg`, không thì `|` biến mất (đúng lỗi v7.292: đặt `guifg=#001933`, bạn haozxje báo "mất luôn ký hiệu |"). Đổi độ tương phản: sửa hex Ở CẢ HAI chỗ (dòng `highlight VertSplit` trong khối highlight + augroup `HaozVertSplit`); nhạt hơn `#244a6d`, rõ hơn `#61AFEF`. Augroup phải có vì `colors/haoz.vim` ghi đè nhóm này sau mỗi `:colorscheme` (`guifg=#2c323c` rồi `s:hi("VertSplit", s:blue, ...)`). Lịch sử: v7.291 từng đổi sakura `#ffb7c5` nhưng CHỈ vạch giữa panel termlist và cửa sổ terminal đổi màu, vạch giữa WinList và vùng code vẫn xanh -> vạch đó KHÔNG do `VertSplit` vẽ (nhóm highlight là TOÀN CỤC, một nhóm không thể ra 2 màu). BẮT BUỘC kèm `gui=NONE cterm=NONE term=NONE`: nhóm này mặc định mang `term=reverse cterm=reverse`, để nguyên thì `cterm` ĐẢO fg/bg. (`WinSeparator` chỉ có ở NEOVIM.)')
     call add(l:L, '')
 
     call add(l:L, '▶ TAB LABEL & WINDOW TITLE')
@@ -5762,7 +5790,7 @@ function! s:VimrcManualContent() abort
     call add(l:L, '  • `F12`  Copy full file path to clipboard')
     call add(l:L, '  • `<C-P>` ẨN/HIỆN terminal tích hợp (một shell duy nhất): mở trong split dưới (1/4 màn hình), bấm lần nữa là ẩn (job vẫn chạy), mở lại đúng shell đó. Cần `+terminal` (`:echo has(''terminal'')` = 1). Đóng hẳn: `<C-\><C-N>` rồi `:bwipeout!`.')
     call add(l:L, '  • `<F8>` ĐẢO Job ⇄ Normal, Ở LẠI CỬA SỔ TERMINAL (v7.270 — trước đây F8 nhảy về cửa sổ code, bạn haozxje đổi lại): đang gõ trong terminal (Terminal-Job) bấm `<F8>` -> Terminal-Normal nhưng VẪN đứng trong cửa sổ terminal (lăn chuột, kéo thanh trượt, di chuyển/yank được — ở Job mode Vim đưa chuột cho shell nên cuộn không ăn); bấm `<F8>` lần nữa -> bật lại Terminal-Job ngay, không phải bấm `i`; còn đang ở cửa sổ code/panel thì `<F8>` nhảy VÀO cửa sổ terminal + Job như cũ. RA cửa sổ code: `<C-w>` rồi `<C-w>`, hoặc chuột, hoặc `<M-Left/Right>`. Hàm `HaozTermFocusToggle()` chỉ map cho Normal/Insert; `tnoremap <F8>` chỉ gửi `<C-\><C-n>` (gọi hàm thì hàm bật Job trở lại ngay).')
-    call add(l:L, '  • PANEL TERMINAL RIÊNG (kiểu WinList) + NHIỀU TERMINAL: DẢI TERMINAL (v7.247): cửa sổ terminal là MỘT HÀNG NGANG (`botright N split`) nằm DƯỚI TẤT CẢ cột split -> `:vs` chỉ tách vùng code ở trên, dải terminal không bị chia nhỏ; panel `__TermList__` là ô TRÁI của chính dải đó (`vertical leftabove new` NGAY TRONG cửa sổ terminal — KHÔNG dùng `vertical topleft` vì `topleft` chèn ở mép trái màn hình, đè lên cột WinList). Panel cũng KHÔNG hiện thành dòng trong WinList chính (v7.233: `WinListIsWinList()`/`WinListIsSpecial()`/`s:IsPanelBuf()` đều coi `__TermList__` là panel). Mở terminal mới bằng `<F9>` (mọi mode) hoặc `n` trong panel — MỖI terminal là MỘT buffer `:terminal`, cửa sổ terminal chỉ hiện 1 cái tại một thời điểm nên KHÔNG sinh thêm split, layout không bung. GIỐNG WINLIST (v7.239): dòng đang hiện được ĐỆM space hết bề ngang panel nên nền xanh `WinListActive` phủ kín cả hàng (không chỉ hết chữ), panel TẮT `cursorline` (v7.244: CursorLine xám đè nền xanh của dòng active), dòng đang chọn dùng marker `>` + nhóm `TermListActive` (nền `#003366`, chữ trắng KHÔNG bold — v7.271, trước đây link `WinListActive` nên bold; dấu `>` ĐỎ `#E06C75` = `TermListActiveMark` → `WinListActiveMark`, v7.266 — trước đây `>` rơi về màu trắng nên khác WinList; số thứ tự = `TermListActiveNum` TRẮNG trên nền xanh, cũng KHÔNG bold — v7.271, trước đây link `WinListActiveNum` nên xanh lá), dòng thường: số thứ tự xanh lá (`TermListHead` → `WinListNumber`), TÊN terminal `#ffffff` KHÔNG bold — ĐÚNG như tên file ở DÒNG THƯỜNG của WinList (`TermListName`; v7.271 bỏ bold — trước đó v7.268 đặt `#ffffff` BOLD nên đậm hơn WinList, xưa hơn thì xanh `#61afef` (link `WinListHeader`) hoặc chìm vào nền (link `Normal` từ v7.264)); DÒNG ĐANG CHỌN cũng KHÔNG bold (v7.271 — `TermListActive` không còn link `WinListActive`), chỉ khác dòng thường ở NỀN XANH + dấu `>`, và chữ `TERMINAL` ở dòng tiêu đề cũng xanh `#61afef` (`TermListHeader` → `WinListHeader`, số lượng `(n)` VÀNG `TermListHeaderNum` → `WinListSplitCnt` — đúng nhóm `[N splits]` của WinList, v7.264) — dùng `nextgroup` vì `\zs` không chạy trong `:syntax match`; các link này ở `s:TermListColors()`, tự nối lại sau `ColorScheme` (v7.254/7.256), và CON TRỎ TỰ RỜI PANEL — vào panel bằng chuột mà không làm gì thì sau `g:termlist_refocus_ms` (mặc định 2000ms) tự về cửa sổ terminal + bật Terminal-Job (`s:TermListRefocusSoon()`; đang Insert/Visual/command-line như lúc bấm `r` thì không nhảy). KÍCH THƯỚC (v7.253): dải terminal cao `max([8, lines/4])` = 1/4 màn hình, panel termlist CAO đúng bằng cửa sổ terminal + RỘNG đúng bằng cột WinList; bấm `Enter` `Enter` (căn đều) thì `wincmd =` xong `s:TermAreaFixHeights()` canh lại CẢ cao lẫn rộng cho panel. Statusline panel viết ngắn `n:new r:name q:quit` (bỏ tiền tố 【termlist】 vì panel hẹp, chữ dài bị Vim cắt từ bên trái). Thân panel KHÔNG in dòng gợi ý phím nữa (đã có trên statusline của panel). Trong panel: `<CR>`/double-click = hiện terminal ở dòng đó, `r` = ĐẶT TÊN cho terminal ở dòng đó (tên lưu ở buffer variable `b:haoz_term_name`, sống qua ẩn/hiện; để trống rồi Enter = bỏ tên, quay lại nhãn mặc định `[terminal - N]` (N = số thứ tự trong panel, v7.271 — trước đây lấy title do shell tự đặt); tên này hiện Y HỆT ở panel và ở STATUSLINE CỬA SỔ TERMINAL (`[terminal - N]` hoặc tên đặt tay, qua `HaozTermTitle()`), vì hai nơi dùng chung `s:TermLabel()`), `d` = đóng hẳn (kill job), `q` = ĐÓNG CẢ VÙNG terminal (panel + cửa sổ terminal, job vẫn chạy, mở lại bằng `<C-P>`) — v7.275, trước đây (v7.242) `q` chỉ ẩn panel nên cửa sổ terminal nằm lại thành DẢI LẺ hết bề ngang, không còn panel để chuyển terminal; hàm `s:TermListHide()` vẫn còn cho các đường nội bộ (đóng WinList, shell thoát). Panel đặt `buftype=nofile` nên WinList chính KHÔNG liệt kê nó.')
+    call add(l:L, '  • PANEL TERMINAL RIÊNG (kiểu WinList) + NHIỀU TERMINAL: DẢI TERMINAL (v7.247): cửa sổ terminal là MỘT HÀNG NGANG (`botright N split`) nằm DƯỚI TẤT CẢ cột split -> `:vs` chỉ tách vùng code ở trên, dải terminal không bị chia nhỏ; panel `__TermList__` là ô TRÁI của chính dải đó (`vertical leftabove new` NGAY TRONG cửa sổ terminal — KHÔNG dùng `vertical topleft` vì `topleft` chèn ở mép trái màn hình, đè lên cột WinList). Panel cũng KHÔNG hiện thành dòng trong WinList chính (v7.233: `WinListIsWinList()`/`WinListIsSpecial()`/`s:IsPanelBuf()` đều coi `__TermList__` là panel). Mở terminal mới bằng `<F9>` (mọi mode) hoặc `n` trong panel — MỖI terminal là MỘT buffer `:terminal`, cửa sổ terminal chỉ hiện 1 cái tại một thời điểm nên KHÔNG sinh thêm split, layout không bung. GIỐNG WINLIST (v7.239): dòng đang hiện được ĐỆM space hết bề ngang panel nên nền xanh `WinListActive` phủ kín cả hàng (không chỉ hết chữ), panel TẮT `cursorline` (v7.244: CursorLine xám đè nền xanh của dòng active), dòng đang chọn dùng marker `>` + nhóm `TermListActive` (nền `#003366`, chữ trắng KHÔNG bold — v7.271, trước đây link `WinListActive` nên bold; dấu `>` ĐỎ `#E06C75` = `TermListActiveMark` → `WinListActiveMark`, v7.266 — trước đây `>` rơi về màu trắng nên khác WinList; số thứ tự = `TermListActiveNum` TRẮNG trên nền xanh, cũng KHÔNG bold — v7.271, trước đây link `WinListActiveNum` nên xanh lá), dòng thường: số thứ tự xanh lá (`TermListHead` → `WinListNumber`), TÊN terminal `#ffffff` KHÔNG bold — ĐÚNG như tên file ở DÒNG THƯỜNG của WinList (`TermListName`; v7.271 bỏ bold — trước đó v7.268 đặt `#ffffff` BOLD nên đậm hơn WinList, xưa hơn thì xanh `#61afef` (link `WinListHeader`) hoặc chìm vào nền (link `Normal` từ v7.264)); DÒNG ĐANG CHỌN cũng KHÔNG bold (v7.271 — `TermListActive` không còn link `WinListActive`), chỉ khác dòng thường ở NỀN XANH + dấu `>`, và chữ `TERMINAL` ở dòng tiêu đề cũng xanh `#61afef` (`TermListHeader` → `WinListHeader`, số lượng `(n)` VÀNG `TermListHeaderNum` → `WinListSplitCnt` — đúng nhóm `[N splits]` của WinList, v7.264) — dùng `nextgroup` vì `\zs` không chạy trong `:syntax match`; các link này ở `s:TermListColors()`, tự nối lại sau `ColorScheme` (v7.254/7.256), và (v7.288) ĐÃ BỎ TỰ-ĐỘNG-RỜI-PANEL: đứng ở panel termlist bằng chuột thì con trỏ NẰM YÊN, không còn tự nhảy về cửa sổ terminal sau 2 giây như trước (`s:TermListRefocusSoon()`; máy nào vẫn muốn hành vi cũ thì `let g:termlist_refocus = 1`, đổi thời gian chờ bằng `g:termlist_refocus_ms`, mặc định 2000). KÍCH THƯỚC (v7.253): dải terminal cao `max([8, lines/4])` = 1/4 màn hình, panel termlist CAO đúng bằng cửa sổ terminal + RỘNG đúng bằng cột WinList; bấm `Enter` `Enter` (căn đều) thì `wincmd =` xong `s:TermAreaFixHeights()` canh lại CẢ cao lẫn rộng cho panel. Statusline panel viết ngắn `n:new r:name q:quit` (bỏ tiền tố 【termlist】 vì panel hẹp, chữ dài bị Vim cắt từ bên trái). Thân panel KHÔNG in dòng gợi ý phím nữa (đã có trên statusline của panel). Trong panel: `<CR>`/double-click = hiện terminal ở dòng đó, `r` = ĐẶT TÊN cho terminal ở dòng đó (tên lưu ở buffer variable `b:haoz_term_name`, sống qua ẩn/hiện; để trống rồi Enter = bỏ tên, quay lại nhãn mặc định `[terminal - N]` (N = số thứ tự trong panel, v7.271 — trước đây lấy title do shell tự đặt); tên này hiện Y HỆT ở panel và ở STATUSLINE CỬA SỔ TERMINAL (`[terminal - N]` hoặc tên đặt tay, qua `HaozTermTitle()`), vì hai nơi dùng chung `s:TermLabel()`), `d` = đóng hẳn (kill job), `q` = ĐÓNG CẢ VÙNG terminal (panel + cửa sổ terminal, job vẫn chạy, mở lại bằng `<C-P>`) — v7.275, trước đây (v7.242) `q` chỉ ẩn panel nên cửa sổ terminal nằm lại thành DẢI LẺ hết bề ngang, không còn panel để chuyển terminal; hàm `s:TermListHide()` vẫn còn cho các đường nội bộ (đóng WinList, shell thoát). Panel đặt `buftype=nofile` nên WinList chính KHÔNG liệt kê nó.')
     call add(l:L, '  • STATUSLINE của panel WinList / panel termlist / cửa sổ terminal (v7.251, cập nhật v7.271): KHÔNG nhúng `%#nhóm#` — Vim tự tô `StatusLine` cho cửa sổ ĐANG FOCUS và `StatusLineNC` (xám) cho cửa sổ khác, Y HỆT statusline của cửa sổ code. Trước đây nhúng nhóm riêng (HaozTermSL…) nên Vim luôn vẽ màu đó kể cả khi không focus, và `g:statusline_winid` không có trên Vim cũ. Đổi màu = đổi `StatusLine`/`StatusLineNC` (hàm `s:StatusLineColors()`). HAI NGOẠI LỆ v7.271 (yêu cầu 2026-12-03: chữ statusline khi FOCUS đổi sang ĐỎ SAKURA `#ffb7c5`): (1) CỬA SỔ TERMINAL dùng cặp nhóm riêng của Vim `StatusLineTerm` / `StatusLineTermNC` — focus = chữ hồng sakura trên nền `#001933`, không focus = xám `#6c6c6c` trên `#1c1c1c`; (2) PANEL termlist là buffer `buftype=nofile` nên Vim KHÔNG dùng `StatusLineTerm` cho nó -> statusline của panel nhúng `%#TermListSL#` và `s:TermListSLFocus()` đổi màu CHÍNH NHÓM ĐÓ theo focus (autocmd `WinEnter`/`WinLeave` của augroup `HaozTermList`, đặt lại sau `ColorScheme` vì `hi clear` xoá màu), nên không tái phạm lỗi "luôn vẽ màu của nhóm kể cả khi không focus".')
     call add(l:L, '  • `<BS>` (ĐANG GÕ TRONG TERMINAL) ép gửi `0x7f`: GVim gửi Backspace cho job là `0x08` (`^H`), app raw mode (`claude`, `fzf`, `less`, node/ink) thường chỉ hiểu `0x7f` nên bấm như không bấm. App nào cần `^H` thì `:let g:haoz_term_bs_ctrl_h = 1`. Kiểm tra byte: chạy `cat -v` trong terminal rồi bấm Backspace — `^?` = 0x7f (đúng), `^H` = 0x08.')
     call add(l:L, '  • BÔI ĐEN **KHÔNG** COPY — mặc định TẮT từ v7.274 (bật lại: `let g:haoz_sel_sync_plus = 1` đặt trước khi source, vd. dòng đầu `~/.gvimrc`):mặc định GVim/X11 chỉ ghi vùng chọn vào `*` (PRIMARY), KHÔNG vào `+` (CLIPBOARD) — nên `<C-v>` dán từ `+` không thấy gì. Cờ `P` của `''guioptions''` (= `autoselectplus`, Vim >= 8.2.4602) làm đúng việc đó; bản cũ hơn thì `s:SelSyncSoon()` (autocmd `CursorMoved`) chép `*` -> `+` sau khi NGỪNG di chuột ~120ms. Chỉ chạy khi đang bôi đen, không poll định kỳ. (v7.274) MẶC ĐỊNH TẮT HẲN: biến `g:haoz_sel_sync_plus` mặc định 0 — = 0 thì KHÔNG đặt cờ `P` và KHÔNG gắn autocmd `CursorMoved`, nên bôi đen không bao giờ ghi vào `+` (chỉ ghi `*` = PRIMARY như chuẩn X11, vì cờ `a` vẫn để nguyên; muốn tắt luôn PRIMARY: `:set guioptions-=a`). Lý do tắt: nó ghi đè `+` sau mỗi lần kéo chuột nên `Ctrl-C` copy xong mà kéo chuột là `<C-v>` dán ra nội dung CŨ. Bật lại bằng `let g:haoz_sel_sync_plus = 1`.')
@@ -5783,6 +5811,9 @@ function! s:VimrcManualContent() abort
     call add(l:L, '  • (v7.285) ĐỔI TÊN TERMINAL (`r`) XONG THÌ XOÁ DÒNG NHẮC: `input()` để lại `Tên cho terminal: …` trên dòng lệnh mãi -> `HaozTermListRename()` chạy `silent! echo ''''` + `redraw` ngay sau khi nhập (đặt TRƯỚC cả nhánh `l:new == l:old` nên Enter mà không đổi tên cũng được dọn), và lặp lại sau `s:TermListRender()` để statusline cửa sổ terminal kịp vẽ tên mới.')
     call add(l:L, '  • (v7.286) NHỚ BỐ CỤC SPLIT THEO TỪNG VÙNG + CHỈ CÒN `q`: (1) mỗi nhóm nhớ danh sách buffer theo đúng thứ tự cửa sổ TRÁI->PHẢI (`s:term_gwins`, hàm `s:TermSaveLayout()`), chuyển nhóm rồi quay lại hoặc `<C-P>` ẩn/hiện xong là dải dựng lại ĐÚNG số cửa sổ và đúng vị trí — trước đây quay lại chỉ còn 1 cửa sổ (bạn haozxje báo "nhảy qua phải giữ nguyên split/vị trí"). Bố cục được chốt ở `s:TermGroupShow()` (trước khi rời nhóm), `HaozTermToggle()` (trước khi ẩn), `s:TermSplitOpen()`/`s:TermAddRight()` (sau khi dựng) — KHÔNG chốt trong `s:TermListRender()` vì lúc ẩn dải mỗi cửa sổ đóng lại bắn `WinEnter` -> sync -> vẽ lại -> ghi đè bố cục bằng danh sách đang bị dọn. (2) TRONG PANEL BỎ HẲN PHÍM `d`: chỉ còn `q` để kill terminal ở dòng đang chọn (statusline `n:new s:split r:name q:kill`).')
     call add(l:L, '  • (v7.287) NHÃN TERMINAL CÓ SỐ VÙNG: `[terminal - 2.1]` = VÙNG 2, terminal thứ 1 trong vùng (trước đây chỉ `[terminal - 1]` nên hai terminal ở hai vùng khác nhau TRÙNG TÊN — nhìn ảnh chụp 2026-12-03 không biết cửa sổ thuộc vùng nào). `[k splits]` trên header nhóm giờ đếm số cửa sổ ĐANG HIỆN của CHÍNH nhóm đó. CHỐNG DẢI TRỘN VÙNG: `s:TermSaveLayout()` chỉ nhớ buffer THUỘC nhóm đang hiện, `s:TermSplitOpen()` lấy `s:term_group` theo buffer trong cửa sổ đang đứng. Bẫy khi sửa `s:TermListRender()`: ĐỪNG dùng lại tên `l:b` trong vòng lặp con — `l:b` là buffer PANEL, ghi đè là panel trắng.')
+    call add(l:L, '  • (v7.288) TERMLIST KHÔNG TỰ NHẢY VỀ TERMINAL: đứng ở panel `__TermList__` bằng chuột thì con trỏ NẰM YÊN (trước đây sau `g:termlist_refocus_ms` = 2000ms nó tự về cửa sổ terminal + bật Terminal-Job). Công tắc `g:termlist_refocus` mặc định **0**; muốn hành vi cũ: `let g:termlist_refocus = 1` (+ `g:termlist_refocus_ms`). Hai hàm `s:TermListRefocusSoon()`/`s:TermListRefocusTick()` vẫn còn, chỉ `return` ngay khi tắt. Lưu ý WinList VẪN tự về (1.5s) — chỉ termlist bị bỏ.')
+    call add(l:L, '  • (v7.289) `n` / `<F9>` TREO GVIM — ĐÃ SỬA GỐC: trước đây shell mới được tạo bằng `:terminal ++curwin` NGAY TRONG CỬA SỔ TERMINAL CŨ, rồi `s:TermGroupShow()` gọi `s:TermCloseAllWins()` đóng chính cửa sổ đó (`:enew!` + `:close`) và `:buffer` lại vào cửa sổ mới dựng sau -> trên Vim 8.0 gvim treo ngay sau khi shell mới hiện ra (bạn haozxje báo 2026-12-04). Giờ `HaozTermNew()` làm NGƯỢC LẠI: nhớ bố cục nhóm đang hiện -> dọn dải + panel -> đặt `s:term_group` = số nhóm mới -> `s:TermShowBuf(0, gid)` dựng dải rồi mới chạy `:terminal ++curwin` ĐÚNG MỘT LẦN trong cửa sổ vừa tạo (cửa sổ này không bị dọn nữa). `s:TermShowBuf()` vì vậy nhận `a:buf <= 0` = tạo shell mới, tham số thứ hai (tuỳ chọn) = số nhóm gán cho buffer đó. Đường `s` (tách cửa sổ trong nhóm) và `s:TermGroupShow()` (chuyển nhóm) không đổi vì chúng chỉ HIỆN lại buffer đã có, không tạo terminal trong cửa sổ sắp bị đóng. Chẩn đoán nếu còn treo: `let g:haoz_term_log = 1` -> các bước được ghi kèm giờ vào `~/.haoz_term.log`.')
+    call add(l:L, '  • (v7.290) `s` TRONG PANEL: cửa sổ terminal MỚI NẰM NGOÀI CÙNG BÊN PHẢI — trước đây nó rơi sang TRÁI (bạn haozxje báo 2026-12-04). Nguyên nhân: chuỗi modifier `noautocmd vertical belowright new|split` trên Vim 8.0 bị bỏ mất `belowright` (modifier đứng sau `vertical`), nên hướng tách do `''splitright''` — đang TẮT — quyết định, tức là tách sang trái; `vertical` thì vẫn ăn (cửa sổ mới đúng là split dọc) nên trước đây không ai thấy sai. Vá: hàm mới `s:TermSplitRight(kind)` bật TẠM `''splitright''` rồi chạy `:vertical new|:vertical split` (luôn trả option về giá trị cũ trong `finally`), dùng ở cả 3 chỗ tạo cửa sổ phải: `s:TermSplitOpen()` (phím `s`), `s:TermAddRight()` (khôi phục bố cục nhóm) và nhánh `split` khi hiện terminal đã có. Đừng quay lại `vertical belowright` — trên máy đích nó im lặng đi sai hướng, không báo lỗi.')
     call add(l:L, '  • THANH CUỘN NGANG: `set guioptions+=b` (bottom scrollbar) trong khối `has(''gui_running'')`; thanh dọc vẫn giữ nguyên. Thanh ngang chỉ chạy khi buffer `nowrap` và dòng dài hơn cửa sổ.')
     call add(l:L, '  • `Alt-Z` Toggle line wrap — MẶC ĐỊNH **NOWRAP cho MỌI file** (`set nowrap`; `linebreak` + `breakindent` + `↪` vẫn giữ, chỉ hiện khi bạn bật wrap.  *.md cũng nowrap khi mở lần đầu)')
     call add(l:L, '  • *.md + AUTOREAD: mặc định md (`nowrap`, `shiftwidth=4`) CHỈ đặt LẦN ĐẦU buffer được nạp (`s:MdBufferDefaults()` + cờ `b:haoz_md_defaults`). Trước đây autocmd chạy ở mọi `BufReadPost`/`WinEnter` nên sau mỗi lần file bị ghi lại từ ngoài, `wrap` bạn tự bật bị đè về 0. Giờ bật wrap là giữ nguyên.')
@@ -5974,7 +6005,12 @@ function! s:TermAnchorWin() abort
     return WinListFindNormalWin()
 endfunction
 
-function! s:TermShowBuf(buf) abort
+" a:buf > 0  = hiện buffer terminal đã có.
+" a:buf <= 0 = TẠO SHELL MỚI ngay trong cửa sổ vừa dựng (v7.289), a:1 (tuỳ
+"              chọn) = số NHÓM gán cho shell đó. Trước v7.289 đường `n`/`<F9>`
+"              tạo shell trong cửa sổ terminal CŨ rồi `s:TermGroupShow()` đóng
+"              chính cửa sổ đó -> Vim 8.0 treo (bạn haozxje báo 2026-12-04).
+function! s:TermShowBuf(buf, ...) abort
     " Refresh panel TRƯỚC khi tạo split: `WinListRefreshAllTabs()` có chuyển
     " cửa sổ nội bộ, chạy sau `:buffer` sẽ làm cửa sổ vừa hiện terminal bị
     " nhảy về buffer khác (và `startinsert` rơi vào cửa sổ code).
@@ -5989,16 +6025,27 @@ function! s:TermShowBuf(buf) abort
     " Nhờ vậy về sau mở `:vs` chỉ tách vùng code ở trên, dải terminal không bị
     " chia nhỏ theo từng cột.
     execute 'botright ' . l:h . 'split'
-    execute 'silent! buffer ' . a:buf
-    call s:TermSetupWindow(a:buf)
-    let s:term_last_buf = a:buf
+    if a:buf > 0
+        execute 'silent! buffer ' . a:buf
+    else
+        " `:terminal ++curwin` = shell mới NGAY trong cửa sổ vừa tách, cửa sổ
+        " này KHÔNG bị dọn nữa nên không có cảnh "tạo xong lại đóng".
+        execute 'terminal ++curwin'
+    endif
+    let l:buf = bufnr('%')
+    if a:buf <= 0 && a:0 > 0
+        call setbufvar(l:buf, 'haoz_term_group', a:1)
+    endif
+    call s:TermSetupWindow(l:buf)
+    let s:term_last_buf = l:buf
     " cột panel danh sách terminal bên trái (tạo nếu chưa có)
     call s:TermListAttach()
     let l:tw = s:TermWinNr()
     if l:tw != -1
         execute 'noautocmd ' . l:tw . 'wincmd w'
     endif
-    call s:TermWake(a:buf)
+    call s:TermWake(l:buf)
+    return l:buf
 endfunction
 
 function! s:TermFirstBuf() abort
@@ -6778,6 +6825,25 @@ function! s:TermSaveLayout() abort
     endif
 endfunction
 
+" ── TÁCH CỬA SỔ TERMINAL SANG **PHẢI** — KHÔNG dùng `belowright` (v7.290) ───
+" Trên Vim 8.0 (máy đích) chuỗi modifier `noautocmd vertical belowright new`
+" bị bỏ mất `belowright` (modifier đứng SAU `vertical`), nên cửa sổ mới rơi
+" sang **TRÁI** vì `'splitright'` đang tắt — đúng lỗi "bấm `s` mà terminal mới
+" hiện ở bên trái cùng" (bạn haozxje báo 2026-12-04). Bằng chứng: modifier
+" `vertical` VẪN ăn (cửa sổ mới đúng là split dọc), chỉ hướng là sai.
+" Cách thay thế: bật TẠM `'splitright'` rồi `:vertical new|:vertical split` —
+" hướng do OPTION quyết định, không phụ thuộc modifier có bị bỏ hay không.
+" `'splitright'` là option TOÀN CỤC -> luôn trả lại giá trị cũ trong `finally`.
+function! s:TermSplitRight(kind) abort
+    let l:srr = &splitright
+    let &splitright = 1
+    try
+        execute 'noautocmd vertical ' . a:kind
+    finally
+        let &splitright = l:srr
+    endtry
+endfunction
+
 " (v7.286) Thêm MỘT cửa sổ terminal ở NGOÀI CÙNG BÊN PHẢI và hiện `buf` trong đó
 function! s:TermAddRight(buf) abort
     let l:wins = s:TermWins()
@@ -6785,7 +6851,7 @@ function! s:TermAddRight(buf) abort
         return 0
     endif
     execute 'noautocmd ' . l:wins[-1] . 'wincmd w'
-    execute 'noautocmd vertical belowright split'
+    call s:TermSplitRight('split')
     " `buffer!` bắt buộc: buffer terminal luôn [Modified]
     execute 'silent! buffer! ' . a:buf
     call s:TermSetupWindow(a:buf)
@@ -6982,23 +7048,26 @@ function! s:TermSplitOpen() abort
     endif
     execute 'noautocmd ' . l:tw . 'wincmd w'
     if l:other == -1
-        " `vertical belowright new` -> cửa sổ MỚI nằm BÊN PHẢI, buffer mới tinh
-        " (dùng `new` + `:terminal` chứ không `:terminal ++curwin` để chắc chắn
-        " có split mới chứ không đè buffer của cửa sổ đang đứng)
-        execute 'noautocmd vertical belowright new'
+        " (v7.290) tách sang PHẢI bằng `s:TermSplitRight()` — KHÔNG dùng
+        " `vertical belowright new` (Vim 8.0 bỏ mất `belowright` -> cửa sổ mới
+        " rơi sang TRÁI, xem chú thích ở hàm đó). Dùng `new` + `:terminal` chứ
+        " không `:terminal ++curwin` để chắc chắn có split mới.
+        call s:TermSplitRight('new')
         execute 'terminal ++curwin'
         let l:other = bufnr('%')
         " (v7.282) shell mới trong `s` thuộc CÙNG NHÓM đang hiện
         call setbufvar(l:other, 'haoz_term_group', s:term_group)
         call s:TermSetupWindow(l:other)
-        call s:TermLog('split: tao terminal moi buf=' . l:other)
+        call s:TermLog('split: tao terminal moi buf=' . l:other
+            \ . ' win=' . winnr() . ' wins=' . string(s:TermWins()))
     else
-        " `vertical belowright split` = COPY cửa sổ terminal sang phải rồi đổi
-        " buffer; `buffer!` bắt buộc vì buffer terminal luôn [Modified]
-        execute 'noautocmd vertical belowright split'
+        " COPY cửa sổ terminal sang phải rồi đổi buffer; `buffer!` bắt buộc vì
+        " buffer terminal luôn [Modified]. (v7.290) dùng `s:TermSplitRight()`.
+        call s:TermSplitRight('split')
         execute 'silent! buffer! ' . l:other
         call s:TermSetupWindow(l:other)
-        call s:TermLog('split: hien terminal buf=' . l:other)
+        call s:TermLog('split: hien terminal buf=' . l:other
+            \ . ' win=' . winnr() . ' wins=' . string(s:TermWins()))
     endif
     let s:term_last_buf = l:other
     call s:TermAreaFixHeights()
@@ -7082,39 +7151,55 @@ function! HaozTermCloseAll() abort
     call s:TermLog('panel q -> kill terminal o dong dang chon')
 endfunction
 
+" (v7.289) `n` trong panel / `<F9>`: TẠO MỘT VÙNG (NHÓM) TERMINAL MỚI.
+" Thứ tự MỚI — dọn TRƯỚC, tạo shell SAU:
+"   1. vùng đang ẩn thì hiện lại trước (giữ hành vi cũ);
+"   2. nhớ bố cục nhóm đang hiện, tăng `s:term_gid`, đóng HẾT cửa sổ terminal
+"      + panel của nhóm cũ (buffer/job vẫn sống nhờ `bufhidden=hide`);
+"   3. `s:TermShowBuf(0, gid)` dựng dải + panel rồi chạy `:terminal ++curwin`
+"      ĐÚNG MỘT LẦN trong cửa sổ vừa tạo.
+" Trước v7.289 bước 3 làm ngược: shell mới được tạo trong cửa sổ terminal CŨ,
+" rồi `s:TermGroupShow()` gọi `s:TermCloseAllWins()` đóng CHÍNH cửa sổ đó
+" (`:enew!` + `:close`) rồi mới `:buffer` lại vào cửa sổ mới -> trên Vim 8.0
+" (máy đích) gvim TREO ngay sau khi shell mới hiện ra (bạn haozxje báo 2026-12-04).
 function! HaozTermNew() abort
     if !exists(':terminal')
         echo 'Vim nay khong co :terminal (can Vim >= 8.0.1795 co +terminal)'
         return
     endif
-    let l:tw = s:TermWinNr()
-    if l:tw == -1
-        " chưa hiện vùng terminal -> hiện lại terminal cũ, chưa có thì tạo
+    call s:TermLog('new: bat dau (wins=' . winnr('$') . ' group=' . s:term_group . ')')
+
+    " (1) vùng đang ẨN -> hiện lại trước, để bước sau luôn có cửa sổ terminal
+    if s:TermWinNr() == -1
         let l:b = (s:term_last_buf > 0 && bufexists(s:term_last_buf))
             \ ? s:term_last_buf : s:TermFirstBuf()
         if l:b != -1
+            call s:TermLog('new: hien lai vung terminal buf=' . l:b)
             call s:TermShowBuf(l:b)
-        else
-            call HaozTermOpen()
         endif
-        let l:tw = s:TermWinNr()
-        if l:tw == -1
+        if s:TermWinNr() == -1
+            " chưa có terminal nào sống -> shell ĐẦU TIÊN (nhóm 1)
+            call HaozTermOpen()
             return
         endif
     endif
-    execute 'noautocmd ' . l:tw . 'wincmd w'
-    execute 'terminal ++curwin'
-    let l:nb = bufnr('%')
-    call s:TermSetupWindow(l:nb)
-    " (v7.282) `n` / `<F9>` = MỘT VÙNG TERMINAL MỚI: shell mới thuộc NHÓM MỚI,
-    " dải chuyển sang hiện nhóm đó (terminal của nhóm cũ vẫn sống, nằm trong panel).
-    " Chưa có terminal nào (nhóm đang trống) thì dùng luôn nhóm 1.
-    if !empty(s:TermGroups())
-        let s:term_gid += 1
-    endif
-    call setbufvar(l:nb, 'haoz_term_group', s:term_gid)
-    call s:TermGroupShow(s:term_gid, l:nb)
-    call s:TermLog('terminal moi buf=' . l:nb . ' nhom=' . s:term_gid)
+
+    " (2) nhớ bố cục nhóm đang hiện, dọn dải của nhóm đó, cấp số nhóm mới
+    call s:TermSaveLayout()
+    let s:term_gid += 1
+    let l:gid = s:term_gid
+    call s:TermLog('new: don dai, nhom moi=' . l:gid)
+    call s:TermCloseAllWins()
+    call s:TermListHide()
+    let s:term_group    = l:gid
+    let s:term_last_buf = -1
+
+    " (3) dựng dải + panel với shell mới (mỗi :terminal chỉ tạo ĐÚNG MỘT lần)
+    let l:nb = s:TermShowBuf(0, l:gid)
+    call s:TermSaveLayout()
+    call s:TermListRender()
+    call s:TermLog('terminal moi buf=' . l:nb . ' nhom=' . l:gid
+        \ . ' wins=' . winnr('$'))
 endfunction
 
 nnoremap <silent> <F9> :call HaozTermNew()<CR>
@@ -7451,12 +7536,22 @@ augroup HaozTermGone
         \ | call s:TermGoneSoon(str2nr(expand('<abuf>'))) | endif
 augroup END
 
-" CON TRỎ KHÔNG Ở LẠI PANEL (giống WinList): vào panel bằng chuột rồi không làm
-" gì thì sau `g:termlist_refocus_ms` (mặc định 2000ms) con trỏ tự về cửa sổ
-" terminal và bật Terminal-Job; không có cửa sổ terminal thì về cửa sổ code.
+" CON TRỎ TỰ RỜI PANEL TERMLIST — MẶC ĐỊNH TẮT từ v7.288.
+" (v7.254…7.287: vào panel termlist bằng chuột rồi không làm gì thì sau
+"  `g:termlist_refocus_ms` = 2000ms con trỏ tự nhảy về cửa sổ terminal + bật
+"  Terminal-Job. Bạn haozxje yêu cầu BỎ 2026-12-04: đứng ở panel để đọc/soi
+"  danh sách thì bị đá sang terminal, không kịp bấm phím nào.)
+" Công tắc `g:termlist_refocus` mặc định 0 = KHÔNG tự nhảy -> con trỏ nằm yên
+" trong panel cho tới khi bạn tự đổi cửa sổ. BẬT LẠI: `let g:termlist_refocus = 1`
+" (đặt trước khi source, vd dòng đầu ~/.gvimrc); đổi thời gian chờ thì đặt
+" thêm `g:termlist_refocus_ms`. Hai hàm dưới giữ nguyên, chỉ thoát ngay khi tắt.
+let g:termlist_refocus = get(g:, 'termlist_refocus', 0)
 let s:tlist_refocus_timer = -1
 
 function! s:TermListRefocusSoon() abort
+    if !get(g:, 'termlist_refocus', 0)
+        return
+    endif
     if s:tlist_refocus_timer != -1
         call timer_stop(s:tlist_refocus_timer)
     endif
@@ -7466,6 +7561,10 @@ endfunction
 
 function! s:TermListRefocusTick(...) abort
     let s:tlist_refocus_timer = -1
+    " timer đã hẹn TRƯỚC khi công tắc bị tắt -> bỏ luôn, không nhảy.
+    if !get(g:, 'termlist_refocus', 0)
+        return
+    endif
     if &filetype !=# 'termList'
         return
     endif
@@ -7512,6 +7611,9 @@ augroup HaozTermList
     " terminal -> focus nhảy sang cửa sổ khác -> có `WinEnter`. Nhờ vậy không
     " phụ thuộc nhịp timer `g:haoz_term_exit_ms`.
     autocmd WinEnter * silent! call s:TermSyncSoon()
+    " (v7.288) `s:TermListRefocusSoon()` tự thoát NGAY khi `g:termlist_refocus`
+    " = 0 (mặc định) -> không hẹn timer nào, con trỏ nằm yên trong panel.
+    " Bật lại việc tự nhảy về terminal: `let g:termlist_refocus = 1`.
     autocmd WinEnter * if &filetype ==# 'termList'
         \ | silent! call s:TermListSLFocus(1)
         \ | silent! call s:TermListRender()
