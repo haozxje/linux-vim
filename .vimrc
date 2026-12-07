@@ -1,7 +1,7 @@
 " ╔══════════════════════════════════════════════════════════════════════════╗
 " ║  Author   : haozxje                                                      ║
-" ║  Version  : 7.294                                                        ║
-" ║  Modified : 2026-12-05                                                   ║
+" ║  Version  : 7.295                                                        ║
+" ║  Modified : 2026-12-07                                                   ║
 " ║  Desc     : Personal GVIM configuration — themes, keymaps, WinList       ║
 " ║             (always-on) + on-demand NERDTree, statusline with            ║
 " ║             [CL:TL], panel-aware tab label & window title, diff,         ║
@@ -4085,6 +4085,10 @@ function! SplitExpandEqualize() abort
     silent! call WinListFixWidth()
     silent! call SyncNERDTreeWidth()
     " vùng terminal: panel + cửa sổ terminal quay về cao BẰNG NHAU = 1/4 màn hình
+    " (v7.295) `Enter` `Enter` = CĂN ĐỀU THẬT -> xoá cỡ đã NHỚ trước, không thì
+    " `s:TermAreaFixHeights()` trả về cỡ bạn kéo tay chứ không phải 1/4
+    let s:term_area_h  = -1
+    let s:term_panel_w = -1
     silent! call s:TermAreaFixHeights()
 endfunction
 
@@ -5785,13 +5789,13 @@ function! s:VimrcManualContent() abort
     call add(l:L, '  • `F3`   Save session (asks for a name; Enter = default)')
     call add(l:L, '  • `F5`   Reload current file (:edit!)')
     call add(l:L, '  • (v7.274) ĐÃ BỎ BIND `<F6>` (bạn haozxje yêu cầu): không còn phím nào gọi `HaozTermSelectMode()` — hàm vẫn giữ, cần thì `:call HaozTermSelectMode()` hoặc tự `nnoremap` lại. `s:term_hold_normal` luôn = 0 nên `s:TermEnsureJob()` vẫn tự bật Terminal-Job như cũ. Mô tả của tính năng cũ:ở Terminal-Job Vim đưa CHUỘT cho shell nên bôi đen không chọn được, mà autocmd `WinEnter` còn tự bật lại Job sau 20ms. `<F6>` sang Terminal-Normal và GIỮ ở đó (cờ `s:term_hold_normal` chặn `s:TermEnsureJob()`): kéo chuột (hoặc `v`) để chọn — `''clipboard''` mặc định của GVim/X11 có `autoselect` nên NHẢ CHUỘT là vùng chọn vào clipboard; `<C-c>` chép vào `+` (Visual `"+y`, Normal `"+yy`); `i` để về Job gõ tiếp (hoặc `<F8>`, từ v7.270 F8 ở lại cửa sổ terminal). Hàm `HaozTermSelectMode()`.')
-    call add(l:L, '  • `F7`   KÉO DẢI TERMINAL LÊN CAO NHẤT ⇄ VỀ ĐÚNG CỠ (v7.294, bạn haozxje yêu cầu 2026-12-05; TRƯỚC v7.294 `F7` lật vạch highlight cột `cursorcolumn` — NAY VẠCH CỘT KHÔNG CÒN PHÍM TẮT, hàm `HaozToggleCursorColumn()` vẫn giữ, gọi tay `:call HaozToggleCursorColumn()`, vạch vẫn mặc định BẬT): bấm `<F7>` -> cửa sổ terminal + panel `__TermList__` CAO LÊN `&lines - g:haoz_term_max_keep` (mặc định chừa 2 dòng cho vùng code, tối thiểu 1; đổi bằng `let g:haoz_term_max_keep = 8`), panel luôn cao BẰNG cửa sổ terminal; bấm `<F7>` lần nữa -> về ĐÚNG cỡ chuẩn `max([8, lines/4])` = 1/4 màn hình (`s:TermAreaFixHeights()`). Trạng thái đo bằng chiều cao THẬT (`winheight()`) chứ không lưu cờ, nên kéo tay vạch chia rồi bấm `<F7>` vẫn về đúng 1/4 trước khi phóng; dải đang ẨN thì `<F7>` mở luôn (hiện lại đúng shell cũ). Map ở Normal + Insert + Terminal: bấm khi đang GÕ trong shell thì đổi chiều cao xong TỰ bật lại Terminal-Job (`s:TermWake()`), không phải bấm `i`. Hàm `HaozTermMaxToggle()`, `s:TermAreaSetHeight()`, `s:TermNormalHeight()`. Lưu ý `s` / `n` / `<F9>` / `<C-P>` / Enter-Enter đều dựng lại dải và canh về 1/4 — chiều cao phóng KHÔNG được nhớ. (`F4` vẫn trống.)')
+    call add(l:L, '  • `F7`   KÉO DẢI TERMINAL LÊN CAO NHẤT ⇄ VỀ ĐÚNG CỠ (v7.294, bạn haozxje yêu cầu 2026-12-05; TRƯỚC v7.294 `F7` lật vạch highlight cột `cursorcolumn` — NAY VẠCH CỘT KHÔNG CÒN PHÍM TẮT, hàm `HaozToggleCursorColumn()` vẫn giữ, gọi tay `:call HaozToggleCursorColumn()`, vạch vẫn mặc định BẬT): bấm `<F7>` -> cửa sổ terminal + panel `__TermList__` CAO LÊN `&lines - g:haoz_term_max_keep` (mặc định chừa 2 dòng cho vùng code, tối thiểu 1; đổi bằng `let g:haoz_term_max_keep = 8`), panel luôn cao BẰNG cửa sổ terminal; bấm `<F7>` lần nữa -> về ĐÚNG cỡ chuẩn `max([8, lines/4])` = 1/4 màn hình (`s:TermAreaFixHeights()`). Trạng thái đo bằng chiều cao THẬT (`winheight()`) chứ không lưu cờ, nên kéo tay vạch chia rồi bấm `<F7>` vẫn về đúng 1/4 trước khi phóng; dải đang ẨN thì `<F7>` mở luôn (hiện lại đúng shell cũ). Map ở Normal + Insert + Terminal: bấm khi đang GÕ trong shell thì đổi chiều cao xong TỰ bật lại Terminal-Job (`s:TermWake()`), không phải bấm `i`. Hàm `HaozTermMaxToggle()`, `s:TermAreaSetHeight()`, `s:TermNormalHeight()`. (v7.295) CỠ VỪA ĐẶT ĐƯỢC NHỚ: sau `<F7>` thì `s` / `n` / `<F9>` / `<C-P>` / `<CR>` / `q` KHÔNG kéo dải về 1/4 nữa (`s:TermAreaCapture()` đo rồi nhớ, `s:TermAreaWantH()` đọc lại) — trước v7.295 chúng dựng lại dải là mất cỡ vừa phóng. Muốn về đúng 1/4: `Enter` `Enter` (căn đều) hoặc `<F7>` lúc đang phóng. (`F4` vẫn trống.)')
     call add(l:L, '  • `F10`  Toggle GVim menu bar + toolbar')
     call add(l:L, '  • `F11`  FULL MÀN HÌNH ⇄ cửa sổ 1600x900 ở GIỮA màn hình Trạng thái lấy THẬT từ X11 (`xprop -id … _NET_WM_STATE`), không đoán theo biến nhớ: đang KHÔNG full -> bấm F11 là FULL trước; đang full -> bấm F11 mới thu về 1600x900. Độ phân giải: `xrandr --current`, không có thì `xdpyinfo`, cuối cùng 1920x1080 — CACHE lại nên chỉ đọc 1 lần.  Bỏ full + resize gộp trong MỘT lệnh `wmctrl` (không sleep) nên không bị delay. Đổi kích thước: `let g:haoz_win_w = 1600`, `g:haoz_win_h = 900`')
     call add(l:L, '  • `F12`  Copy full file path to clipboard')
     call add(l:L, '  • `<C-P>` ẨN/HIỆN terminal tích hợp (một shell duy nhất): mở trong split dưới (1/4 màn hình), bấm lần nữa là ẩn (job vẫn chạy), mở lại đúng shell đó. Cần `+terminal` (`:echo has(''terminal'')` = 1). Đóng hẳn: `<C-\><C-N>` rồi `:bwipeout!`.')
     call add(l:L, '  • `<F8>` ĐẢO Job ⇄ Normal, Ở LẠI CỬA SỔ TERMINAL (v7.270 — trước đây F8 nhảy về cửa sổ code, bạn haozxje đổi lại): đang gõ trong terminal (Terminal-Job) bấm `<F8>` -> Terminal-Normal nhưng VẪN đứng trong cửa sổ terminal (lăn chuột, kéo thanh trượt, di chuyển/yank được — ở Job mode Vim đưa chuột cho shell nên cuộn không ăn); bấm `<F8>` lần nữa -> bật lại Terminal-Job ngay, không phải bấm `i`; còn đang ở cửa sổ code/panel thì `<F8>` nhảy VÀO cửa sổ terminal + Job như cũ. RA cửa sổ code: `<C-w>` rồi `<C-w>`, hoặc chuột, hoặc `<M-Left/Right>`. Hàm `HaozTermFocusToggle()` chỉ map cho Normal/Insert; `tnoremap <F8>` chỉ gửi `<C-\><C-n>` (gọi hàm thì hàm bật Job trở lại ngay).')
-    call add(l:L, '  • PANEL TERMINAL RIÊNG (kiểu WinList) + NHIỀU TERMINAL: DẢI TERMINAL (v7.247): cửa sổ terminal là MỘT HÀNG NGANG (`botright N split`) nằm DƯỚI TẤT CẢ cột split -> `:vs` chỉ tách vùng code ở trên, dải terminal không bị chia nhỏ; panel `__TermList__` là ô TRÁI của chính dải đó (`vertical leftabove new` NGAY TRONG cửa sổ terminal — KHÔNG dùng `vertical topleft` vì `topleft` chèn ở mép trái màn hình, đè lên cột WinList). Panel cũng KHÔNG hiện thành dòng trong WinList chính (v7.233: `WinListIsWinList()`/`WinListIsSpecial()`/`s:IsPanelBuf()` đều coi `__TermList__` là panel). Mở terminal mới bằng `<F9>` (mọi mode) hoặc `n` trong panel — MỖI terminal là MỘT buffer `:terminal`, cửa sổ terminal chỉ hiện 1 cái tại một thời điểm nên KHÔNG sinh thêm split, layout không bung. GIỐNG WINLIST (v7.239): dòng đang hiện được ĐỆM space hết bề ngang panel nên nền xanh `WinListActive` phủ kín cả hàng (không chỉ hết chữ), panel TẮT `cursorline` (v7.244: CursorLine xám đè nền xanh của dòng active), dòng đang chọn dùng marker `>` + nhóm `TermListActive` (nền `#003366`, chữ trắng KHÔNG bold — v7.271, trước đây link `WinListActive` nên bold; dấu `>` ĐỎ `#E06C75` = `TermListActiveMark` → `WinListActiveMark`, v7.266 — trước đây `>` rơi về màu trắng nên khác WinList; số thứ tự = `TermListActiveNum` TRẮNG trên nền xanh, cũng KHÔNG bold — v7.271, trước đây link `WinListActiveNum` nên xanh lá), dòng thường: số thứ tự xanh lá (`TermListHead` → `WinListNumber`), TÊN terminal `#ffffff` KHÔNG bold — ĐÚNG như tên file ở DÒNG THƯỜNG của WinList (`TermListName`; v7.271 bỏ bold — trước đó v7.268 đặt `#ffffff` BOLD nên đậm hơn WinList, xưa hơn thì xanh `#61afef` (link `WinListHeader`) hoặc chìm vào nền (link `Normal` từ v7.264)); DÒNG ĐANG CHỌN cũng KHÔNG bold (v7.271 — `TermListActive` không còn link `WinListActive`), chỉ khác dòng thường ở NỀN XANH + dấu `>`, và chữ `TERMINAL` ở dòng tiêu đề cũng xanh `#61afef` (`TermListHeader` → `WinListHeader`, số lượng `(n)` VÀNG `TermListHeaderNum` → `WinListSplitCnt` — đúng nhóm `[N splits]` của WinList, v7.264) — dùng `nextgroup` vì `\zs` không chạy trong `:syntax match`; các link này ở `s:TermListColors()`, tự nối lại sau `ColorScheme` (v7.254/7.256), và (v7.288) ĐÃ BỎ TỰ-ĐỘNG-RỜI-PANEL: đứng ở panel termlist bằng chuột thì con trỏ NẰM YÊN, không còn tự nhảy về cửa sổ terminal sau 2 giây như trước (`s:TermListRefocusSoon()`; máy nào vẫn muốn hành vi cũ thì `let g:termlist_refocus = 1`, đổi thời gian chờ bằng `g:termlist_refocus_ms`, mặc định 2000). KÍCH THƯỚC (v7.253): dải terminal cao `max([8, lines/4])` = 1/4 màn hình, panel termlist CAO đúng bằng cửa sổ terminal + RỘNG đúng bằng cột WinList; (v7.294) `<F7>` kéo dải lên CAO NHẤT (`&lines - g:haoz_term_max_keep`, mặc định chừa 2 dòng cho code) rồi bấm lần nữa về đúng 1/4 — xem mục `F7` ở trên và `HaozTermMaxToggle()`; bấm `Enter` `Enter` (căn đều) thì `wincmd =` xong `s:TermAreaFixHeights()` canh lại CẢ cao lẫn rộng cho panel. Statusline panel viết ngắn `n:new r:name q:quit` (bỏ tiền tố 【termlist】 vì panel hẹp, chữ dài bị Vim cắt từ bên trái). Thân panel KHÔNG in dòng gợi ý phím nữa (đã có trên statusline của panel). Trong panel: `<CR>`/double-click = hiện terminal ở dòng đó, `r` = ĐẶT TÊN cho terminal ở dòng đó (tên lưu ở buffer variable `b:haoz_term_name`, sống qua ẩn/hiện; để trống rồi Enter = bỏ tên, quay lại nhãn mặc định `[terminal - N]` (N = số thứ tự trong panel, v7.271 — trước đây lấy title do shell tự đặt); tên này hiện Y HỆT ở panel và ở STATUSLINE CỬA SỔ TERMINAL (`[terminal - N]` hoặc tên đặt tay, qua `HaozTermTitle()`), vì hai nơi dùng chung `s:TermLabel()`), `d` = đóng hẳn (kill job), `q` = ĐÓNG CẢ VÙNG terminal (panel + cửa sổ terminal, job vẫn chạy, mở lại bằng `<C-P>`) — v7.275, trước đây (v7.242) `q` chỉ ẩn panel nên cửa sổ terminal nằm lại thành DẢI LẺ hết bề ngang, không còn panel để chuyển terminal; hàm `s:TermListHide()` vẫn còn cho các đường nội bộ (đóng WinList, shell thoát). Panel đặt `buftype=nofile` nên WinList chính KHÔNG liệt kê nó.')
+    call add(l:L, '  • PANEL TERMINAL RIÊNG (kiểu WinList) + NHIỀU TERMINAL: DẢI TERMINAL (v7.247): cửa sổ terminal là MỘT HÀNG NGANG (`botright N split`) nằm DƯỚI TẤT CẢ cột split -> `:vs` chỉ tách vùng code ở trên, dải terminal không bị chia nhỏ; panel `__TermList__` là ô TRÁI của chính dải đó (`vertical leftabove new` NGAY TRONG cửa sổ terminal — KHÔNG dùng `vertical topleft` vì `topleft` chèn ở mép trái màn hình, đè lên cột WinList). Panel cũng KHÔNG hiện thành dòng trong WinList chính (v7.233: `WinListIsWinList()`/`WinListIsSpecial()`/`s:IsPanelBuf()` đều coi `__TermList__` là panel). Mở terminal mới bằng `<F9>` (mọi mode) hoặc `n` trong panel — MỖI terminal là MỘT buffer `:terminal`, cửa sổ terminal chỉ hiện 1 cái tại một thời điểm nên KHÔNG sinh thêm split, layout không bung. GIỐNG WINLIST (v7.239): dòng đang hiện được ĐỆM space hết bề ngang panel nên nền xanh `WinListActive` phủ kín cả hàng (không chỉ hết chữ), panel TẮT `cursorline` (v7.244: CursorLine xám đè nền xanh của dòng active), dòng đang chọn dùng marker `>` + nhóm `TermListActive` (nền `#003366`, chữ trắng KHÔNG bold — v7.271, trước đây link `WinListActive` nên bold; dấu `>` ĐỎ `#E06C75` = `TermListActiveMark` → `WinListActiveMark`, v7.266 — trước đây `>` rơi về màu trắng nên khác WinList; số thứ tự = `TermListActiveNum` TRẮNG trên nền xanh, cũng KHÔNG bold — v7.271, trước đây link `WinListActiveNum` nên xanh lá), dòng thường: số thứ tự xanh lá (`TermListHead` → `WinListNumber`), TÊN terminal `#ffffff` KHÔNG bold — ĐÚNG như tên file ở DÒNG THƯỜNG của WinList (`TermListName`; v7.271 bỏ bold — trước đó v7.268 đặt `#ffffff` BOLD nên đậm hơn WinList, xưa hơn thì xanh `#61afef` (link `WinListHeader`) hoặc chìm vào nền (link `Normal` từ v7.264)); DÒNG ĐANG CHỌN cũng KHÔNG bold (v7.271 — `TermListActive` không còn link `WinListActive`), chỉ khác dòng thường ở NỀN XANH + dấu `>`, và chữ `TERMINAL` ở dòng tiêu đề cũng xanh `#61afef` (`TermListHeader` → `WinListHeader`, số lượng `(n)` VÀNG `TermListHeaderNum` → `WinListSplitCnt` — đúng nhóm `[N splits]` của WinList, v7.264) — dùng `nextgroup` vì `\zs` không chạy trong `:syntax match`; các link này ở `s:TermListColors()`, tự nối lại sau `ColorScheme` (v7.254/7.256), và (v7.288) ĐÃ BỎ TỰ-ĐỘNG-RỜI-PANEL: đứng ở panel termlist bằng chuột thì con trỏ NẰM YÊN, không còn tự nhảy về cửa sổ terminal sau 2 giây như trước (`s:TermListRefocusSoon()`; máy nào vẫn muốn hành vi cũ thì `let g:termlist_refocus = 1`, đổi thời gian chờ bằng `g:termlist_refocus_ms`, mặc định 2000). KÍCH THƯỚC (v7.253): dải terminal cao `max([8, lines/4])` = 1/4 màn hình, panel termlist CAO đúng bằng cửa sổ terminal + RỘNG đúng bằng cột WinList; (v7.294) `<F7>` kéo dải lên CAO NHẤT (`&lines - g:haoz_term_max_keep`, mặc định chừa 2 dòng cho code) rồi bấm lần nữa về đúng 1/4 — xem mục `F7` ở trên và `HaozTermMaxToggle()`; bấm `Enter` `Enter` (căn đều) thì `wincmd =` xong `s:TermAreaFixHeights()` canh lại CẢ cao lẫn rộng cho panel; (v7.295) CỠ DO BẠN KÉO TAY ĐƯỢC NHỚ — `s:term_area_h`/`s:term_panel_w` đo bằng `winheight`/`winwidth` mỗi khi rời cửa sổ terminal/panel (autocmd `WinLeave`) và ở đầu mỗi thao tác trong panel, nên `<CR>`/`s`/`n`/`q`/`<C-P>` dựng lại dải vẫn giữ đúng cỡ bạn kéo; công thức 1/4 + bề ngang WinList chỉ dùng khi CHƯA có số đo (hoặc sau `Enter` `Enter` / `<F7>` — hai đường đó XOÁ số đo để về cỡ chuẩn). Trước v7.295 mọi thao tác đều kéo về 1/4 (bạn haozxje báo 2026-12-07). Statusline panel viết ngắn `n:new r:name q:quit` (bỏ tiền tố 【termlist】 vì panel hẹp, chữ dài bị Vim cắt từ bên trái). Thân panel KHÔNG in dòng gợi ý phím nữa (đã có trên statusline của panel). Trong panel: `<CR>`/double-click = hiện terminal ở dòng đó, `r` = ĐẶT TÊN cho terminal ở dòng đó (tên lưu ở buffer variable `b:haoz_term_name`, sống qua ẩn/hiện; để trống rồi Enter = bỏ tên, quay lại nhãn mặc định `[terminal - N]` (N = số thứ tự trong panel, v7.271 — trước đây lấy title do shell tự đặt); tên này hiện Y HỆT ở panel và ở STATUSLINE CỬA SỔ TERMINAL (`[terminal - N]` hoặc tên đặt tay, qua `HaozTermTitle()`), vì hai nơi dùng chung `s:TermLabel()`), `d` = đóng hẳn (kill job), `q` = ĐÓNG CẢ VÙNG terminal (panel + cửa sổ terminal, job vẫn chạy, mở lại bằng `<C-P>`) — v7.275, trước đây (v7.242) `q` chỉ ẩn panel nên cửa sổ terminal nằm lại thành DẢI LẺ hết bề ngang, không còn panel để chuyển terminal; hàm `s:TermListHide()` vẫn còn cho các đường nội bộ (đóng WinList, shell thoát). Panel đặt `buftype=nofile` nên WinList chính KHÔNG liệt kê nó.')
     call add(l:L, '  • STATUSLINE của panel WinList / panel termlist / cửa sổ terminal (v7.251, cập nhật v7.271): KHÔNG nhúng `%#nhóm#` — Vim tự tô `StatusLine` cho cửa sổ ĐANG FOCUS và `StatusLineNC` (xám) cho cửa sổ khác, Y HỆT statusline của cửa sổ code. Trước đây nhúng nhóm riêng (HaozTermSL…) nên Vim luôn vẽ màu đó kể cả khi không focus, và `g:statusline_winid` không có trên Vim cũ. Đổi màu = đổi `StatusLine`/`StatusLineNC` (hàm `s:StatusLineColors()`). HAI NGOẠI LỆ v7.271 (yêu cầu 2026-12-03: chữ statusline khi FOCUS đổi sang ĐỎ SAKURA `#ffb7c5`): (1) CỬA SỔ TERMINAL dùng cặp nhóm riêng của Vim `StatusLineTerm` / `StatusLineTermNC` — focus = chữ hồng sakura trên nền `#001933`, không focus = xám `#6c6c6c` trên `#1c1c1c`; (2) PANEL termlist là buffer `buftype=nofile` nên Vim KHÔNG dùng `StatusLineTerm` cho nó -> statusline của panel nhúng `%#TermListSL#` và `s:TermListSLFocus()` đổi màu CHÍNH NHÓM ĐÓ theo focus (autocmd `WinEnter`/`WinLeave` của augroup `HaozTermList`, đặt lại sau `ColorScheme` vì `hi clear` xoá màu), nên không tái phạm lỗi "luôn vẽ màu của nhóm kể cả khi không focus".')
     call add(l:L, '  • `<BS>` (ĐANG GÕ TRONG TERMINAL) ép gửi `0x7f`: GVim gửi Backspace cho job là `0x08` (`^H`), app raw mode (`claude`, `fzf`, `less`, node/ink) thường chỉ hiểu `0x7f` nên bấm như không bấm. App nào cần `^H` thì `:let g:haoz_term_bs_ctrl_h = 1`. Kiểm tra byte: chạy `cat -v` trong terminal rồi bấm Backspace — `^?` = 0x7f (đúng), `^H` = 0x08.')
     call add(l:L, '  • BÔI ĐEN **KHÔNG** COPY — mặc định TẮT từ v7.274 (bật lại: `let g:haoz_sel_sync_plus = 1` đặt trước khi source, vd. dòng đầu `~/.gvimrc`):mặc định GVim/X11 chỉ ghi vùng chọn vào `*` (PRIMARY), KHÔNG vào `+` (CLIPBOARD) — nên `<C-v>` dán từ `+` không thấy gì. Cờ `P` của `''guioptions''` (= `autoselectplus`, Vim >= 8.2.4602) làm đúng việc đó; bản cũ hơn thì `s:SelSyncSoon()` (autocmd `CursorMoved`) chép `*` -> `+` sau khi NGỪNG di chuột ~120ms. Chỉ chạy khi đang bôi đen, không poll định kỳ. (v7.274) MẶC ĐỊNH TẮT HẲN: biến `g:haoz_sel_sync_plus` mặc định 0 — = 0 thì KHÔNG đặt cờ `P` và KHÔNG gắn autocmd `CursorMoved`, nên bôi đen không bao giờ ghi vào `+` (chỉ ghi `*` = PRIMARY như chuẩn X11, vì cờ `a` vẫn để nguyên; muốn tắt luôn PRIMARY: `:set guioptions-=a`). Lý do tắt: nó ghi đè `+` sau mỗi lần kéo chuột nên `Ctrl-C` copy xong mà kéo chuột là `<C-v>` dán ra nội dung CŨ. Bật lại bằng `let g:haoz_sel_sync_plus = 1`.')
@@ -5817,6 +5821,7 @@ function! s:VimrcManualContent() abort
     call add(l:L, '  • (v7.289) `n` / `<F9>` TREO GVIM — ĐÃ SỬA GỐC: trước đây shell mới được tạo bằng `:terminal ++curwin` NGAY TRONG CỬA SỔ TERMINAL CŨ, rồi `s:TermGroupShow()` gọi `s:TermCloseAllWins()` đóng chính cửa sổ đó (`:enew!` + `:close`) và `:buffer` lại vào cửa sổ mới dựng sau -> trên Vim 8.0 gvim treo ngay sau khi shell mới hiện ra (bạn haozxje báo 2026-12-04). Giờ `HaozTermNew()` làm NGƯỢC LẠI: nhớ bố cục nhóm đang hiện -> dọn dải + panel -> đặt `s:term_group` = số nhóm mới -> `s:TermShowBuf(0, gid)` dựng dải rồi mới chạy `:terminal ++curwin` ĐÚNG MỘT LẦN trong cửa sổ vừa tạo (cửa sổ này không bị dọn nữa). `s:TermShowBuf()` vì vậy nhận `a:buf <= 0` = tạo shell mới, tham số thứ hai (tuỳ chọn) = số nhóm gán cho buffer đó. Đường `s` (tách cửa sổ trong nhóm) và `s:TermGroupShow()` (chuyển nhóm) không đổi vì chúng chỉ HIỆN lại buffer đã có, không tạo terminal trong cửa sổ sắp bị đóng. Chẩn đoán nếu còn treo: `let g:haoz_term_log = 1` -> các bước được ghi kèm giờ vào `~/.haoz_term.log`.')
     call add(l:L, '  • (v7.290) `s` TRONG PANEL: cửa sổ terminal MỚI NẰM NGOÀI CÙNG BÊN PHẢI — trước đây nó rơi sang TRÁI (bạn haozxje báo 2026-12-04). Nguyên nhân: chuỗi modifier `noautocmd vertical belowright new|split` trên Vim 8.0 bị bỏ mất `belowright` (modifier đứng sau `vertical`), nên hướng tách do `''splitright''` — đang TẮT — quyết định, tức là tách sang trái; `vertical` thì vẫn ăn (cửa sổ mới đúng là split dọc) nên trước đây không ai thấy sai. Vá: hàm mới `s:TermSplitRight(kind)` bật TẠM `''splitright''` rồi chạy `:vertical new|:vertical split` (luôn trả option về giá trị cũ trong `finally`), dùng ở cả 3 chỗ tạo cửa sổ phải: `s:TermSplitOpen()` (phím `s`), `s:TermAddRight()` (khôi phục bố cục nhóm) và nhánh `split` khi hiện terminal đã có. Đừng quay lại `vertical belowright` — trên máy đích nó im lặng đi sai hướng, không báo lỗi.')
     call add(l:L, '  • (v7.294) HAI YÊU CẦU CỦA BẠN HAOZXJE (2026-12-05): (1) `<F7>` = KÉO DẢI TERMINAL LÊN CAO NHẤT ⇄ VỀ ĐÚNG CỠ — `HaozTermMaxToggle()` + `s:TermAreaSetHeight()`, chi tiết ở mục `F7` phía trên; `F7` KHÔNG còn lật `cursorcolumn` (hàm `HaozToggleCursorColumn()` vẫn giữ, chỉ bỏ mapping theo yêu cầu "bỏ F7"). (2) LĂN CHUỘT TRONG TERMINAL — `tnoremap <ScrollWheelUp>/<ScrollWheelDown>` = `<C-\><C-n>` + thả lại phím lăn, chi tiết ở mục "LĂN CHUỘT TRONG TERMINAL".')
+    call add(l:L, '  • (v7.295) CỠ DẢI TERMINAL KHÔNG TỰ RESET KHI THAO TÁC TRONG TERMLIST (bạn haozxje báo 2026-12-07: "mỗi khi thao tác gì trong termlist thì kích thước cửa sổ terminal + termlist bị auto reset"): mọi đường dựng lại dải (`<CR>`, `s`, `n`/`<F9>`, `q`, `<C-P>`, `s:TermAreaRebuild()`) đều gọi `s:TermAreaFixHeights()`, mà hàm này tính cỡ từ CÔNG THỨC `max([8, &lines/4])` + bề ngang cột WinList -> kéo vạch chia xong là bị kéo về đúng công thức. Giờ cỡ do bạn kéo được ĐO rồi NHỚ: `s:TermAreaCapture()` (gọi ở `WinLeave` của cửa sổ terminal/panel VÀ ở đầu `HaozTermListSelect()`, `HaozTermNew()`, `s:TermSplitOpen()`, `HaozTermListClose()`, `HaozTermToggle()`) ghi `s:term_area_h` / `s:term_panel_w`; `s:TermAreaWantH()` / `s:TermPanelWantW()` đọc lại, công thức chỉ dùng khi CHƯA có số đo; `s:TermShowBuf()` và `HaozTermOpen()` cũng cắt split theo cỡ đã nhớ. HAI ĐƯỜNG XOÁ SỐ ĐO để về cỡ chuẩn 1/4: `Enter` `Enter` (căn đều, `SplitExpandEqualize()`) và `<F7>` lúc đang phóng (`HaozTermMaxToggle()`); cỡ `<F7>` VỪA ĐẶT lại được nhớ luôn nên thao tác sau không làm mất. Bẫy khi sửa: `s:TermAreaWantH()` phải chừa ĐÚNG `g:haoz_term_max_keep` dòng cho vùng code (không phải 4 dòng) — chừa nhiều hơn thì cỡ CAO NHẤT của `<F7>` bị hụt mỗi lần dải dựng lại.')
     call add(l:L, '  • THANH CUỘN NGANG: `set guioptions+=b` (bottom scrollbar) trong khối `has(''gui_running'')`; thanh dọc vẫn giữ nguyên. Thanh ngang chỉ chạy khi buffer `nowrap` và dòng dài hơn cửa sổ.')
     call add(l:L, '  • `Alt-Z` Toggle line wrap — MẶC ĐỊNH **NOWRAP cho MỌI file** (`set nowrap`; `linebreak` + `breakindent` + `↪` vẫn giữ, chỉ hiện khi bạn bật wrap.  *.md cũng nowrap khi mở lần đầu)')
     call add(l:L, '  • *.md + AUTOREAD: mặc định md (`nowrap`, `shiftwidth=4`) CHỈ đặt LẦN ĐẦU buffer được nạp (`s:MdBufferDefaults()` + cờ `b:haoz_md_defaults`). Trước đây autocmd chạy ở mọi `BufReadPost`/`WinEnter` nên sau mỗi lần file bị ghi lại từ ngoài, `wrap` bạn tự bật bị đè về 0. Giờ bật wrap là giữ nguyên.')
@@ -6031,7 +6036,9 @@ function! s:TermShowBuf(buf, ...) abort
     " nhảy về buffer khác (và `startinsert` rơi vào cửa sổ code).
     silent! call WinListRefreshAllTabs()
 
-    let l:h = max([8, &lines / 4])
+    " (v7.295) chiều cao = cỡ đã NHỚ (bạn kéo tay), chưa có mới 1/4 màn hình —
+    " cắt ở đây thì `s:TermAreaFixHeights()` không phải sửa lại sau khi dựng
+    let l:h = s:TermAreaWantH()
     let l:aw = s:TermAnchorWin()
     if l:aw != -1
         execute 'noautocmd ' . l:aw . 'wincmd w'
@@ -6102,7 +6109,8 @@ function! HaozTermOpen() abort
         return
     endif
 
-    let l:h = max([8, &lines / 4])
+    " (v7.295) cỡ đã NHỚ (bạn kéo tay), chưa có mới 1/4 màn hình
+    let l:h = s:TermAreaWantH()
     let l:aw = s:TermAnchorWin()
     if l:aw != -1
         execute 'noautocmd ' . l:aw . 'wincmd w'
@@ -6158,6 +6166,8 @@ function! HaozTermToggle() abort
     " (v7.276) Đóng HẾT mọi cửa sổ terminal trong dải.
     " (v7.286) CHỐT BỐ CỤC trước khi đóng — để `<C-P>` mở lại đúng số cửa sổ
     " và đúng vị trí như lúc ẩn.
+    " (v7.295) nhớ cỡ dải TRƯỚC khi ẩn -> `<C-P>` mở lại đúng cỡ bạn kéo
+    call s:TermAreaCapture()
     call s:TermSaveLayout()
     call s:TermCloseAllWins()
     call s:TermLog('  -> an: ' . l:before . ' -> ' . winnr('$'))
@@ -6440,6 +6450,13 @@ let s:term_group    = 1     " NHÓM ĐANG HIỆN Ở DẢI
 " Rời nhóm (chuyển sang nhóm khác) thì nhớ lại, quay về thì dựng đúng y như cũ
 " — bạn haozxje yêu cầu 2026-12-03: "nhảy qua thì phải giữ nguyên split/vị trí".
 let s:term_gwins    = {}
+" (v7.295) CỠ DẢI TERMINAL DO BẠN KÉO TAY — nhớ lại để mọi thao tác trong panel
+" KHÔNG kéo cửa sổ terminal + panel về cỡ mặc định nữa. -1 = CHƯA có số đo ->
+" dùng công thức cũ (`max([8, lines/4])` cho chiều cao, bề ngang cột WinList cho
+" panel). Đo ở `s:TermAreaCapture()`, đọc ở `s:TermAreaWantH()` /
+" `s:TermPanelWantW()`.
+let s:term_area_h   = -1    " chiều cao cửa sổ terminal (dòng, tính statusline)
+let s:term_panel_w  = -1    " bề ngang panel `__TermList__` (cột)
 
 function! s:TermGroup(buf) abort
     let l:g = getbufvar(a:buf, 'haoz_term_group', 0)
@@ -6808,10 +6825,59 @@ function! s:TermListLoad() abort
     call s:TermListSetup()
 endfunction
 
-" Panel và cửa sổ terminal cao BẰNG NHAU = 1/4 màn hình. Gọi sau khi tạo
-" panel và sau `wincmd =` (Enter-Enter) để hai cửa sổ về đúng cỡ đó.
+" ── CỠ DẢI TERMINAL: NHỚ CỠ BẠN KÉO TAY (v7.295) ───────────────────────────
+" Bạn haozxje báo 2026-12-07: "mỗi khi thao tác gì trong termlist thì cửa sổ
+" terminal + termlist bị auto reset cỡ". Nguyên nhân: MỌI đường dựng lại dải
+" (`<CR>`, `s`, `n`/`<F9>`, `q`, `<C-P>`) đều gọi `s:TermAreaFixHeights()`, mà
+" hàm đó tính cỡ từ CÔNG THỨC `max([8, &lines/4])` + bề ngang cột WinList -> kéo
+" vạch chia xong là bị kéo về (đúng cảnh "F7 phóng to rồi bấm <CR> là mất").
+" Giờ cỡ do BẠN kéo được ĐO rồi NHỚ (`s:term_area_h`, `s:term_panel_w`); công
+" thức chỉ dùng khi CHƯA có số đo. Lấy lại cỡ mặc định 1/4: `Enter` `Enter`
+" (căn đều) hoặc `<F7>` (bấm lúc đang phóng) — hai đường đó XOÁ số đo.
+function! s:TermAreaWantH() abort
+    let l:h = get(s:, 'term_area_h', -1)
+    if l:h <= 0
+        return max([8, &lines / 4])
+    endif
+    " màn hình CO LẠI (bỏ full màn hình, đổi resolution) -> đừng đòi cao hơn chỗ
+    " có, không thì `resize` nuốt hết vùng code phía trên. Chừa đúng
+    " `g:haoz_term_max_keep` dòng cho vùng code — cùng công thức với cỡ CAO NHẤT
+    " của `<F7>` để cỡ phóng to KHÔNG bị hụt 2 dòng khi dải dựng lại
+    let l:keep = max([1, get(g:, 'haoz_term_max_keep', 2)])
+    return max([4, min([l:h, &lines - l:keep])])
+endfunction
+
+function! s:TermPanelWantW() abort
+    let l:w = get(s:, 'term_panel_w', -1)
+    if l:w > 0
+        return l:w
+    endif
+    let l:wlw = bufwinnr(WinListBufName())
+    return l:wlw != -1 ? winwidth(l:wlw) : s:tlist_width
+endfunction
+
+" ĐO cỡ HIỆN TẠI của dải rồi nhớ. Phải gọi TRƯỚC thao tác làm đổi layout: trước
+" khi rời cửa sổ terminal/panel (autocmd `WinLeave`) và ở đầu mỗi hàm mà phím
+" trong panel gọi tới (kéo vạch chia LÚC ĐANG ĐỨNG TRONG PANEL thì `WinLeave`
+" đã bắn từ trước, số đo cũ -> phải đo lại ngay tại đây).
+" Không có cửa sổ terminal thì thôi: panel đứng một mình không phải "dải".
+function! s:TermAreaCapture() abort
+    let l:tw = s:TermWinNr()
+    if l:tw == -1
+        return
+    endif
+    let s:term_area_h = winheight(l:tw)
+    let l:lw = s:TermListWin()
+    if l:lw != -1 && l:lw != l:tw
+        let s:term_panel_w = winwidth(l:lw)
+    endif
+endfunction
+
+" Panel và cửa sổ terminal cao BẰNG NHAU. Cỡ = cỡ đã NHỚ (bạn kéo tay), chưa có
+" thì 1/4 màn hình. Gọi sau khi tạo panel, sau `wincmd =` (Enter-Enter, đã xoá số
+" đo) và sau mỗi lần dựng lại dải.
 function! s:TermAreaFixHeights() abort
-    let l:h   = max([8, &lines / 4])
+    let l:h   = s:TermAreaWantH()
     let l:cur = winnr()
     let l:tw  = s:TermWinNr()
     if l:tw != -1
@@ -6821,13 +6887,11 @@ function! s:TermAreaFixHeights() abort
     let l:lw = s:TermListWin()
     if l:lw != -1
         execute 'noautocmd ' . l:lw . 'wincmd w'
-        " CAO = đúng cửa sổ terminal (không có terminal thì 1/4 màn hình)
+        " CAO = đúng cửa sổ terminal (không có terminal thì lấy cỡ mong muốn)
         let l:th = l:tw != -1 ? winheight(l:tw) : l:h
         silent! execute 'resize ' . l:th
-        " RỘNG = đúng bề ngang cột WinList (v7.253)
-        let l:wlw = bufwinnr(WinListBufName())
-        let l:ww  = l:wlw != -1 ? winwidth(l:wlw) : s:tlist_width
-        silent! execute 'vertical resize ' . l:ww
+        " RỘNG = bề ngang đã NHỚ, chưa có thì bề ngang cột WinList (v7.253)
+        silent! execute 'vertical resize ' . s:TermPanelWantW()
     endif
     if l:cur >= 1 && l:cur <= winnr('$')
         execute 'noautocmd ' . l:cur . 'wincmd w'
@@ -6837,8 +6901,10 @@ endfunction
 " ── <F7> KÉO DẢI TERMINAL LÊN CAO NHẤT ⇄ VỀ ĐÚNG CỠ (v7.294) ────────────────
 " Bạn haozxje yêu cầu 2026-12-05: "bind F7 kéo cửa sổ terminal + termlist lên
 " cao nhất, toggle F7 đưa về độ cao đúng của nó".
-"   • Cỡ ĐÚNG của dải = `max([8, &lines / 4])` = 1/4 màn hình — đúng công thức
-"     `s:TermAreaFixHeights()` dùng lúc dựng panel / bấm Enter-Enter căn đều.
+"   • Cỡ ĐÚNG của dải = `max([8, &lines / 4])` = 1/4 màn hình — công thức
+"     `s:TermNormalHeight()`. (v7.295) `s:TermAreaFixHeights()` KHÔNG còn luôn
+"     dùng công thức này: nó đọc cỡ bạn kéo tay đã nhớ (`s:TermAreaWantH()`),
+"     nên nhánh THU VỀ dưới đây phải xoá số đo trước khi gọi.
 "   • Cỡ CAO NHẤT = `&lines - g:haoz_term_max_keep`, chừa `g:haoz_term_max_keep`
 "     dòng (mặc định 2) cho vùng code phía trên (đổi: `let g:haoz_term_max_keep
 "     = 8`, tối thiểu 1).
@@ -6910,12 +6976,20 @@ function! HaozTermMaxToggle(...) abort
 
     if winheight(l:tw) > l:norm
         " đang phóng -> về đúng cỡ (canh luôn bề ngang panel)
+        " (v7.295) PHẢI xoá cỡ đã nhớ trước: không thì `s:TermAreaFixHeights()`
+        " trả về đúng cỡ vừa phóng (nó đọc số đo đã nhớ), `<F7>` thành không ăn
+        " CHỈ xoá chiều cao: bề ngang panel do bạn kéo vẫn giữ nguyên
+        let s:term_area_h  = -1
         call s:TermAreaFixHeights()
         let l:msg = 'terminal: 1/4 man hinh'
     else
         call s:TermAreaSetHeight(l:big)
         let l:msg = 'terminal: CAO NHAT'
     endif
+
+    " (v7.295) cỡ vừa đặt là cỡ BẠN CHỌN -> NHỚ lại, để thao tác sau trong panel
+    " (`<CR>`, `s`, `n`, `q`) không kéo về 1/4 nữa
+    call s:TermAreaCapture()
 
     let l:tw = s:TermWinNr()
     if l:tw != -1
@@ -7134,6 +7208,8 @@ function! HaozTermListSelect() abort
     if l:tb <= 0
         return
     endif
+    " (v7.295) nhớ cỡ dải TRƯỚC khi đổi cửa sổ/nhóm -> không bị reset về 1/4
+    call s:TermAreaCapture()
     let l:w = bufwinnr(l:tb)
     if l:w != -1 && getbufvar(winbufnr(l:w), '&buftype') ==# 'terminal'
         let s:term_last_buf = l:tb
@@ -7198,6 +7274,10 @@ function! HaozTermListClose() abort
     if l:tb <= 0
         return
     endif
+    " (v7.295) nhớ cỡ dải TRƯỚC khi kill: terminal cuối của nhóm chết thì
+    " `s:TermSync()` dựng lại CẢ dải (`s:TermAreaRebuild()`) — không nhớ cỡ là
+    " về 1/4
+    call s:TermAreaCapture()
     silent! execute 'bwipeout! ' . l:tb
     if get(s:, 'term_last_buf', -1) == l:tb
         let s:term_last_buf = -1
@@ -7235,6 +7315,8 @@ function! s:TermSplitOpen() abort
     if l:tw == -1
         return
     endif
+    " (v7.295) nhớ cỡ dải TRƯỚC khi tách cửa sổ -> chiều cao giữ nguyên
+    call s:TermAreaCapture()
     let l:cur = winbufnr(l:tw)
     " (v7.287) BÁM THEO CỬA SỔ ĐANG HIỆN: nếu buffer trong cửa sổ thuộc nhóm
     " khác `s:term_group` (dải từng bị trộn) thì lấy nhóm của CHÍNH buffer đó,
@@ -7381,6 +7463,8 @@ function! HaozTermNew() abort
         return
     endif
     call s:TermLog('new: bat dau (wins=' . winnr('$') . ' group=' . s:term_group . ')')
+    " (v7.295) nhớ cỡ dải TRƯỚC khi dọn + dựng lại -> terminal mới cao đúng cỡ cũ
+    call s:TermAreaCapture()
 
     " (1) vùng đang ẨN -> hiện lại trước, để bước sau luôn có cửa sổ terminal
     if s:TermWinNr() == -1
@@ -7834,6 +7918,13 @@ augroup HaozTermList
         \ | endif
     autocmd WinLeave * if &filetype ==# 'termList'
         \ | silent! call s:TermListSLFocus(0)
+        \ | endif
+    " (v7.295) RỜI cửa sổ terminal hoặc panel = CHỐT CỠ DẢI: kéo vạch chia xong
+    " bấm sang cửa sổ khác là số đo được nhớ, nên các thao tác trong panel về sau
+    " KHÔNG kéo cửa sổ về 1/4 màn hình nữa (`s:TermAreaCapture()`). Đo rất rẻ
+    " (`winheight`/`winwidth`), KHÔNG đổi layout nên không sinh vòng lặp event.
+    autocmd WinLeave * if &buftype ==# 'terminal' || &filetype ==# 'termList'
+        \ | silent! call s:TermAreaCapture()
         \ | endif
     autocmd BufEnter * if &buftype ==# 'terminal'
         \ | let s:term_last_buf = bufnr('%')
