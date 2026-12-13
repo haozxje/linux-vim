@@ -1,7 +1,7 @@
 " ╔══════════════════════════════════════════════════════════════════════════╗
 " ║  Author   : haozxje                                                      ║
-" ║  Version  : 7.295                                                        ║
-" ║  Modified : 2026-12-07                                                   ║
+" ║  Version  : 7.297                                                        ║
+" ║  Modified : 2026-12-13                                                   ║
 " ║  Desc     : Personal GVIM configuration — themes, keymaps, WinList       ║
 " ║             (always-on) + on-demand NERDTree, statusline with            ║
 " ║             [CL:TL], panel-aware tab label & window title, diff,         ║
@@ -1477,6 +1477,165 @@ nnoremap <C-a> ggVG
 nnoremap <silent> <S-l> :nohlsearch<CR>
 nnoremap <C-l> V
 inoremap <C-l> <Esc>V
+
+" ── MỞ FILE DƯỚI CON TRỎ Ở TAB MỚI (v7.297) ─────────────────────────────────
+" `gf` gốc của Vim mở file trong CHÍNH cửa sổ đang đứng. Ở đây (yêu cầu bạn
+" haozxje 2026-12-13): `gf` và Ctrl+click 2 lần mở file ở TAB MỚI, CHỈ ở cửa sổ
+" thường — đang diff thì `gf` chạy đúng lệnh gốc của Vim.
+" File ĐÃ MỞ (buffer đang hiện ở cửa sổ nào đó, kể cả tab khác) thì KHÔNG mở
+" thêm tab: nhảy con trỏ qua đúng tab/cửa sổ đó.
+" Nhận: path tuyệt đối, path tương đối (thử cwd trước, rồi thư mục của file
+" đang mở), `~/...`, `$HOME/...`, path CÓ DẤU CÁCH; bỏ hậu tố dòng/cột
+" `:123`, `:12:5`, `#L12` và dấu nháy/nhọn bao quanh.
+" Với path CÓ DẤU CÁCH: đặt con trỏ ở KÝ TỰ ĐẦU của path (hàm ghép dần các
+" token sau con trỏ; `<cfile>` của Vim cắt ngay tại dấu cách).
+" Ctrl+click 2 lần: tự phát hiện bằng mốc thời gian (giống WinList/termlist,
+" KHÔNG phụ thuộc `<2-LeftMouse>` của Vim — qua VNC vẫn ăn). Ngưỡng đổi bằng
+" `:let g:haoz_openpath_ctrlclick_ms = 800`.
+let g:haoz_openpath_ctrlclick_ms = get(g:, 'haoz_openpath_ctrlclick_ms', 800)
+
+" Bỏ ký tự bao/dấu câu dính vào path
+function! s:PathClean(raw) abort
+    let l:p = substitute(a:raw, '^[`"''(\[<]\+\ze\S', '', '')
+    let l:p = substitute(l:p, '[`"'')>\],;.:]\+$', '', '')
+    return l:p
+endfunction
+
+" -> [danh sách path ứng viên, số dòng đích]
+function! s:PathUnderCursor() abort
+    let l:out = []
+    " (1) ghép dần các token sau con trỏ để bắt path CÓ DẤU CÁCH
+    let l:toks = split(strpart(getline('.'), col('.') - 1), '\s\+')
+    let l:joined = ''
+    for l:i in range(min([len(l:toks), 6]))
+        let l:joined = (l:i == 0) ? l:toks[0] : l:joined . ' ' . l:toks[l:i]
+        let l:p = s:PathClean(l:joined)
+        if !empty(l:p) && index(l:out, l:p) < 0
+            call add(l:out, l:p)
+        endif
+    endfor
+    " (2) hai dạng chuẩn của Vim
+    for l:raw in [expand('<cfile>'), expand('<cWORD>')]
+        let l:p = s:PathClean(l:raw)
+        if !empty(l:p) && index(l:out, l:p) < 0
+            call add(l:out, l:p)
+        endif
+    endfor
+    " (3) tách hậu tố dòng: path:123 / path:12:5 / path#L12
+    let l:line = 0
+    for l:i in range(len(l:out))
+        let l:m = matchlist(l:out[l:i], '\v^(.{-})[:#][Ll]?(\d+)(:\d+)?$')
+        if !empty(l:m)
+            let l:line = str2nr(l:m[2])
+            let l:out[l:i] = l:m[1]
+            break
+        endif
+    endfor
+    return [l:out, l:line]
+endfunction
+
+" Trả về path TUYỆT ĐỐI tồn tại trên đĩa, hoặc '' nếu không thấy
+function! s:ResolvePath(raw) abort
+    if empty(a:raw)
+        return ''
+    endif
+    let l:p = expand(a:raw)                     " ~, $VAR
+    let l:cand = []
+    if l:p =~# '^/' || l:p =~# '^\a:[/\\]'      " tuyệt đối (unix hoặc C:\)
+        call add(l:cand, l:p)
+    else
+        call add(l:cand, getcwd() . '/' . l:p)
+        if expand('%:p') !=# ''
+            call add(l:cand, expand('%:p:h') . '/' . l:p)
+        endif
+    endif
+    for l:c in l:cand
+        if filereadable(l:c) || isdirectory(l:c)
+            return simplify(l:c)
+        endif
+    endfor
+    return ''
+endfunction
+
+function! s:BufNrForPath(path) abort
+    for l:b in getbufinfo()
+        if !empty(l:b.name)
+            \ && simplify(fnamemodify(l:b.name, ':p')) ==# a:path
+            return l:b.bufnr
+        endif
+    endfor
+    return -1
+endfunction
+
+" Nhảy tới cửa sổ đang hiện buffer `a:buf` (tab nào cũng được). 1 = đã nhảy
+function! s:JumpToBuf(buf) abort
+    for l:t in range(1, tabpagenr('$'))
+        let l:wins = tabpagebuflist(l:t)
+        let l:i = index(l:wins, a:buf)
+        if l:i < 0
+            continue
+        endif
+        execute 'tabnext ' . l:t
+        execute (l:i + 1) . 'wincmd w'
+        return 1
+    endfor
+    return 0
+endfunction
+
+" Mở path/buffer ở TAB MỚI. Đã hiện ở cửa sổ nào đó thì chỉ nhảy tới.
+function! HaozOpenPathTab() abort
+    if &diff
+        return
+    endif
+    let [l:raws, l:line] = s:PathUnderCursor()
+    let l:path = ''
+    for l:raw in l:raws
+        let l:path = s:ResolvePath(l:raw)
+        if !empty(l:path)
+            break
+        endif
+    endfor
+    if empty(l:path)
+        if !empty(l:raws)
+            echo 'Không mở được: ' . l:raws[0]
+        endif
+        return
+    endif
+    let l:buf = s:BufNrForPath(l:path)
+    if l:buf > 0 && s:JumpToBuf(l:buf)
+        " đã mở ở tab/cửa sổ nào đó -> chỉ nhảy con trỏ qua, không tạo tab mới
+    elseif l:buf > 0
+        " buffer đã nạp nhưng không hiện ở cửa sổ nào -> tab mới, nạp lại buffer
+        tabnew
+        execute 'buffer ' . l:buf
+    else
+        execute 'tabedit ' . fnameescape(l:path)
+    endif
+    if l:line > 0
+        silent! execute 'normal! ' . l:line . 'G'
+        silent! normal! ^
+    endif
+endfunction
+
+" Ctrl + click 2 lần trong cùng một vị trí -> mở/nhảy path dưới con trỏ
+function! HaozCtrlClickPath() abort
+    if &diff
+        return
+    endif
+    let l:pos = [line('.'), col('.')]
+    if !empty(s:openpath_click_time) && l:pos == s:openpath_click_pos
+        \ && reltimefloat(reltime(s:openpath_click_time)) * 1000.0
+        \    <= g:haoz_openpath_ctrlclick_ms
+        let s:openpath_click_time = []
+        call HaozOpenPathTab()
+        return
+    endif
+    let s:openpath_click_time = reltime()
+    let s:openpath_click_pos  = l:pos
+endfunction
+
+nnoremap <expr> <silent> gf &diff ? 'gf' : ':call HaozOpenPathTab()<CR>'
+nnoremap <silent> <C-LeftMouse> <LeftMouse>:call HaozCtrlClickPath()<CR>
 
 function! s:ClipTools() abort
     if executable('wl-copy') && executable('wl-paste')
@@ -5768,6 +5927,12 @@ function! s:VimrcManualContent() abort
     call add(l:L, '  • `ml`  Clear all marks in current buffer CHỈ 2 phím này; `m` một mình trả lại lệnh đặt mark gốc của Vim (`ma`, `mb`, …). Marks persist across buffer switches, cleaned up on BufWipeout Selection tối đa 500 dòng; mark lưu theo (dòng,cột) nên khi sửa file, vị trí không còn hợp lệ sẽ tự bị bỏ (không còn lỗi ở BufEnter).  `timeoutlen=300` (BASIC SETTINGS) để `mh`/`ml` phản hồi nhanh.')
     call add(l:L, '')
 
+    call add(l:L, '▶ MỞ PATH DƯỚI CON TRỎ Ở TAB MỚI')
+    call add(l:L, '  • `gf`  (Normal, KHÔNG phải diff) Mở file mà path dưới con trỏ trỏ tới ở TAB MỚI (tab cuối). Đang diff thì `gf` chạy đúng lệnh gốc của Vim. Hàm `HaozOpenPathTab()`.')
+    call add(l:L, '  • `Ctrl` + click 2 lần  Cùng tác dụng: `<C-LeftMouse>` tự phát hiện double-click bằng mốc thời gian (KHÔNG phụ thuộc `<2-LeftMouse>` của Vim, qua VNC vẫn ăn); ngưỡng `g:haoz_openpath_ctrlclick_ms` = 800ms.')
+    call add(l:L, '  • File ĐÃ MỞ (bất kỳ tab nào) thì KHÔNG tạo tab mới — chỉ nhảy con trỏ tới đúng tab/cửa sổ đang hiện file đó (`s:BufNrForPath()` + `s:JumpToBuf()` quét `tabpagebuflist()` mọi tab).')
+    call add(l:L, '  • Nhận: path tuyệt đối, tương đối (thử cwd rồi thư mục file đang mở), `~/`, `$HOME/`, có dấu cách; tự bỏ `:123` / `:12:5` / `#L12` (mở xong nhảy tới dòng đó) và dấu nháy/nhọn bao quanh.')
+    call add(l:L, '')
     call add(l:L, '▶ DIFF MODE')
     call add(l:L, '  • `dn` / `db`  Next / previous diff change (]c / [c)')
     call add(l:L, '  • `df`         diff-put (dp) — push current change across, RỒI GHI LUÔN file đích (v7.223): `:diffput` sửa buffer bên kia nên Vim không phát event cho buffer đó, autosave không thấy -> trước đây phải click sang cửa sổ đích mới lưu. `DiffPutAndSave()` gọi `dp` rồi sau 20ms ghi mọi buffer đang modified (`s:AutoSaveWrite`). `df`/`dn`/`db` là mapping `<expr>`: ngoài diff chúng chạy đúng lệnh gốc (nên `dfa` vẫn xoá tới ký tự a).')
@@ -5822,6 +5987,8 @@ function! s:VimrcManualContent() abort
     call add(l:L, '  • (v7.290) `s` TRONG PANEL: cửa sổ terminal MỚI NẰM NGOÀI CÙNG BÊN PHẢI — trước đây nó rơi sang TRÁI (bạn haozxje báo 2026-12-04). Nguyên nhân: chuỗi modifier `noautocmd vertical belowright new|split` trên Vim 8.0 bị bỏ mất `belowright` (modifier đứng sau `vertical`), nên hướng tách do `''splitright''` — đang TẮT — quyết định, tức là tách sang trái; `vertical` thì vẫn ăn (cửa sổ mới đúng là split dọc) nên trước đây không ai thấy sai. Vá: hàm mới `s:TermSplitRight(kind)` bật TẠM `''splitright''` rồi chạy `:vertical new|:vertical split` (luôn trả option về giá trị cũ trong `finally`), dùng ở cả 3 chỗ tạo cửa sổ phải: `s:TermSplitOpen()` (phím `s`), `s:TermAddRight()` (khôi phục bố cục nhóm) và nhánh `split` khi hiện terminal đã có. Đừng quay lại `vertical belowright` — trên máy đích nó im lặng đi sai hướng, không báo lỗi.')
     call add(l:L, '  • (v7.294) HAI YÊU CẦU CỦA BẠN HAOZXJE (2026-12-05): (1) `<F7>` = KÉO DẢI TERMINAL LÊN CAO NHẤT ⇄ VỀ ĐÚNG CỠ — `HaozTermMaxToggle()` + `s:TermAreaSetHeight()`, chi tiết ở mục `F7` phía trên; `F7` KHÔNG còn lật `cursorcolumn` (hàm `HaozToggleCursorColumn()` vẫn giữ, chỉ bỏ mapping theo yêu cầu "bỏ F7"). (2) LĂN CHUỘT TRONG TERMINAL — `tnoremap <ScrollWheelUp>/<ScrollWheelDown>` = `<C-\><C-n>` + thả lại phím lăn, chi tiết ở mục "LĂN CHUỘT TRONG TERMINAL".')
     call add(l:L, '  • (v7.295) CỠ DẢI TERMINAL KHÔNG TỰ RESET KHI THAO TÁC TRONG TERMLIST (bạn haozxje báo 2026-12-07: "mỗi khi thao tác gì trong termlist thì kích thước cửa sổ terminal + termlist bị auto reset"): mọi đường dựng lại dải (`<CR>`, `s`, `n`/`<F9>`, `q`, `<C-P>`, `s:TermAreaRebuild()`) đều gọi `s:TermAreaFixHeights()`, mà hàm này tính cỡ từ CÔNG THỨC `max([8, &lines/4])` + bề ngang cột WinList -> kéo vạch chia xong là bị kéo về đúng công thức. Giờ cỡ do bạn kéo được ĐO rồi NHỚ: `s:TermAreaCapture()` (gọi ở `WinLeave` của cửa sổ terminal/panel VÀ ở đầu `HaozTermListSelect()`, `HaozTermNew()`, `s:TermSplitOpen()`, `HaozTermListClose()`, `HaozTermToggle()`) ghi `s:term_area_h` / `s:term_panel_w`; `s:TermAreaWantH()` / `s:TermPanelWantW()` đọc lại, công thức chỉ dùng khi CHƯA có số đo; `s:TermShowBuf()` và `HaozTermOpen()` cũng cắt split theo cỡ đã nhớ. HAI ĐƯỜNG XOÁ SỐ ĐO để về cỡ chuẩn 1/4: `Enter` `Enter` (căn đều, `SplitExpandEqualize()`) và `<F7>` lúc đang phóng (`HaozTermMaxToggle()`); cỡ `<F7>` VỪA ĐẶT lại được nhớ luôn nên thao tác sau không làm mất. Bẫy khi sửa: `s:TermAreaWantH()` phải chừa ĐÚNG `g:haoz_term_max_keep` dòng cho vùng code (không phải 4 dòng) — chừa nhiều hơn thì cỡ CAO NHẤT của `<F7>` bị hụt mỗi lần dải dựng lại.')
+    call add(l:L, '  • (v7.296) `gf` + Ctrl-double-click = MỞ FILE DƯỚI CON TRỎ Ở SPLIT PHẢI (bạn haozxje yêu cầu 2026-12-09, chốt lại từ "tab mới" sang "split phải"): `HaozOpenPathSplit()`, `s:PathClean()`, `s:PathUnderCursor()`, `s:ResolvePath()`, `s:BufNrForPath()`, `s:JumpToBuf()`, `s:RightSplit()`; mapping `<expr> gf` (diff -> `gf` gốc) + `<C-LeftMouse>`. `s:RightSplit()` bật TẠM `''splitright''` rồi `:vertical …` vì Vim 8.0 nuốt `belowright` khi đứng sau `vertical` (bài học v7.290). File đã mở thì KHÔNG tạo split, chỉ nhảy con trỏ (`s:JumpToBuf()` quét `tabpagebuflist()` mọi tab).')
+    call add(l:L, '  • (v7.297) `gf` MỞ TAB MỚI (bạn haozxje yêu cầu 2026-12-13, đổi lại từ "split phải" sang "tab mới"): `HaozOpenPathTab()` thay `HaozOpenPathSplit()` — chưa mở thì `:tabedit` (buffer đã nạp mà không hiện ở đâu thì `tabnew` + `:buffer N`), đã mở thì `s:JumpToBuf()` nhảy thẳng tới tab đó, KHÔNG tạo tab trùng. Bỏ `s:RightSplit()` và `g:haoz_openpath_width` (không còn split nên không cần độ rộng).')
     call add(l:L, '  • THANH CUỘN NGANG: `set guioptions+=b` (bottom scrollbar) trong khối `has(''gui_running'')`; thanh dọc vẫn giữ nguyên. Thanh ngang chỉ chạy khi buffer `nowrap` và dòng dài hơn cửa sổ.')
     call add(l:L, '  • `Alt-Z` Toggle line wrap — MẶC ĐỊNH **NOWRAP cho MỌI file** (`set nowrap`; `linebreak` + `breakindent` + `↪` vẫn giữ, chỉ hiện khi bạn bật wrap.  *.md cũng nowrap khi mở lần đầu)')
     call add(l:L, '  • *.md + AUTOREAD: mặc định md (`nowrap`, `shiftwidth=4`) CHỈ đặt LẦN ĐẦU buffer được nạp (`s:MdBufferDefaults()` + cờ `b:haoz_md_defaults`). Trước đây autocmd chạy ở mọi `BufReadPost`/`WinEnter` nên sau mỗi lần file bị ghi lại từ ngoài, `wrap` bạn tự bật bị đè về 0. Giờ bật wrap là giữ nguyên.')
