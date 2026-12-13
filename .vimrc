@@ -1,6 +1,6 @@
 " ╔══════════════════════════════════════════════════════════════════════════╗
 " ║  Author   : haozxje                                                      ║
-" ║  Version  : 7.297                                                        ║
+" ║  Version  : 7.298                                                        ║
 " ║  Modified : 2026-12-13                                                   ║
 " ║  Desc     : Personal GVIM configuration — themes, keymaps, WinList       ║
 " ║             (always-on) + on-demand NERDTree, statusline with            ║
@@ -872,8 +872,16 @@ highlight EndOfBuffer ctermbg=black guibg=#000000
 highlight SignColumn  ctermbg=black guibg=#000000
 highlight FoldColumn  ctermbg=black guibg=#000000
 
-highlight CursorLine   guibg=#363636
-highlight CursorColumn guibg=#363636
+" (v7.298) VẠCH CON TRỎ NGANG/DỌC = NỀN CỦA STATUS BAR (bạn haozxje yêu cầu
+" 2026-12-13): `guibg` = NAVY `#001933` đúng bằng `guibg` của `StatusLine`,
+" `ctermbg` = 236 (khớp `StatusLine`), không set `guifg` để chữ giữ màu Normal.
+" `gui=NONE cterm=NONE term=NONE` là BẮT BUỘC: `CursorLine` mặc định mang
+" `term=underline`, `CursorColumn` mang `term=reverse` — để nguyên thì `cterm`
+" ĐẢO fg/bg (bài học v7.293 với `VertSplit`).
+" Muốn đậm/rõ hơn: đổi hex Ở CẢ HAI dòng dưới, vd `#003366` (bằng `Visual`) hoặc
+" `#244a6d` (navy sáng hơn `#001933`).
+highlight CursorLine   guibg=#001933 ctermbg=236 gui=NONE cterm=NONE term=NONE
+highlight CursorColumn guibg=#001933 ctermbg=236 gui=NONE cterm=NONE term=NONE
 highlight CursorLineNr guifg=#00ffff guibg=#001933
 highlight Cursor       guibg=#00ffff
 
@@ -5989,6 +5997,7 @@ function! s:VimrcManualContent() abort
     call add(l:L, '  • (v7.295) CỠ DẢI TERMINAL KHÔNG TỰ RESET KHI THAO TÁC TRONG TERMLIST (bạn haozxje báo 2026-12-07: "mỗi khi thao tác gì trong termlist thì kích thước cửa sổ terminal + termlist bị auto reset"): mọi đường dựng lại dải (`<CR>`, `s`, `n`/`<F9>`, `q`, `<C-P>`, `s:TermAreaRebuild()`) đều gọi `s:TermAreaFixHeights()`, mà hàm này tính cỡ từ CÔNG THỨC `max([8, &lines/4])` + bề ngang cột WinList -> kéo vạch chia xong là bị kéo về đúng công thức. Giờ cỡ do bạn kéo được ĐO rồi NHỚ: `s:TermAreaCapture()` (gọi ở `WinLeave` của cửa sổ terminal/panel VÀ ở đầu `HaozTermListSelect()`, `HaozTermNew()`, `s:TermSplitOpen()`, `HaozTermListClose()`, `HaozTermToggle()`) ghi `s:term_area_h` / `s:term_panel_w`; `s:TermAreaWantH()` / `s:TermPanelWantW()` đọc lại, công thức chỉ dùng khi CHƯA có số đo; `s:TermShowBuf()` và `HaozTermOpen()` cũng cắt split theo cỡ đã nhớ. HAI ĐƯỜNG XOÁ SỐ ĐO để về cỡ chuẩn 1/4: `Enter` `Enter` (căn đều, `SplitExpandEqualize()`) và `<F7>` lúc đang phóng (`HaozTermMaxToggle()`); cỡ `<F7>` VỪA ĐẶT lại được nhớ luôn nên thao tác sau không làm mất. Bẫy khi sửa: `s:TermAreaWantH()` phải chừa ĐÚNG `g:haoz_term_max_keep` dòng cho vùng code (không phải 4 dòng) — chừa nhiều hơn thì cỡ CAO NHẤT của `<F7>` bị hụt mỗi lần dải dựng lại.')
     call add(l:L, '  • (v7.296) `gf` + Ctrl-double-click = MỞ FILE DƯỚI CON TRỎ Ở SPLIT PHẢI (bạn haozxje yêu cầu 2026-12-09, chốt lại từ "tab mới" sang "split phải"): `HaozOpenPathSplit()`, `s:PathClean()`, `s:PathUnderCursor()`, `s:ResolvePath()`, `s:BufNrForPath()`, `s:JumpToBuf()`, `s:RightSplit()`; mapping `<expr> gf` (diff -> `gf` gốc) + `<C-LeftMouse>`. `s:RightSplit()` bật TẠM `''splitright''` rồi `:vertical …` vì Vim 8.0 nuốt `belowright` khi đứng sau `vertical` (bài học v7.290). File đã mở thì KHÔNG tạo split, chỉ nhảy con trỏ (`s:JumpToBuf()` quét `tabpagebuflist()` mọi tab).')
     call add(l:L, '  • (v7.297) `gf` MỞ TAB MỚI (bạn haozxje yêu cầu 2026-12-13, đổi lại từ "split phải" sang "tab mới"): `HaozOpenPathTab()` thay `HaozOpenPathSplit()` — chưa mở thì `:tabedit` (buffer đã nạp mà không hiện ở đâu thì `tabnew` + `:buffer N`), đã mở thì `s:JumpToBuf()` nhảy thẳng tới tab đó, KHÔNG tạo tab trùng. Bỏ `s:RightSplit()` và `g:haoz_openpath_width` (không còn split nên không cần độ rộng).')
+    call add(l:L, '  • (v7.298) VẠCH CON TRỎ (cursorline/cursorcolumn) ĐỔI SANG NỀN STATUS BAR (bạn haozxje yêu cầu 2026-12-13): `guibg=#001933` = đúng `guibg` của `StatusLine`, `ctermbg=236`, thêm `gui=NONE cterm=NONE term=NONE` vì `CursorLine` mặc định `term=underline` còn `CursorColumn` mặc định `term=reverse` (để nguyên là cterm ĐẢO fg/bg — bài học v7.293). Trước đó cả hai là xám `#363636`.')
     call add(l:L, '  • THANH CUỘN NGANG: `set guioptions+=b` (bottom scrollbar) trong khối `has(''gui_running'')`; thanh dọc vẫn giữ nguyên. Thanh ngang chỉ chạy khi buffer `nowrap` và dòng dài hơn cửa sổ.')
     call add(l:L, '  • `Alt-Z` Toggle line wrap — MẶC ĐỊNH **NOWRAP cho MỌI file** (`set nowrap`; `linebreak` + `breakindent` + `↪` vẫn giữ, chỉ hiện khi bạn bật wrap.  *.md cũng nowrap khi mở lần đầu)')
     call add(l:L, '  • *.md + AUTOREAD: mặc định md (`nowrap`, `shiftwidth=4`) CHỈ đặt LẦN ĐẦU buffer được nạp (`s:MdBufferDefaults()` + cờ `b:haoz_md_defaults`). Trước đây autocmd chạy ở mọi `BufReadPost`/`WinEnter` nên sau mỗi lần file bị ghi lại từ ngoài, `wrap` bạn tự bật bị đè về 0. Giờ bật wrap là giữ nguyên.')
@@ -6917,7 +6926,7 @@ function! s:TermListSetup() abort
     if exists('+breakindentopt') | setlocal breakindentopt=shift:2 | endif
     setlocal winfixwidth winfixheight
     setlocal filetype=termList
-    " TẮT cursorline (v7.244): `CursorLine` (#363636) ĐÈ nền xanh `WinListActive`
+    " TẮT cursorline (v7.244): `CursorLine` (#001933 từ v7.298; #363636 trước đó) ĐÈ nền xanh `WinListActive`
     " của dòng active -> sau khi bấm chuột chọn terminal, dòng đó bị xám. Panel
     " không cần cursorline: focus đã hiện bằng statusline sakura/xám.
     setlocal nocursorline
