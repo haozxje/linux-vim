@@ -1,6 +1,6 @@
 " ╔══════════════════════════════════════════════════════════════════════════╗
 " ║  Author   : haozxje                                                      ║
-" ║  Version  : 7.298                                                        ║
+" ║  Version  : 7.299                                                        ║
 " ║  Modified : 2026-12-13                                                   ║
 " ║  Desc     : Personal GVIM configuration — themes, keymaps, WinList       ║
 " ║             (always-on) + on-demand NERDTree, statusline with            ║
@@ -5998,6 +5998,7 @@ function! s:VimrcManualContent() abort
     call add(l:L, '  • (v7.296) `gf` + Ctrl-double-click = MỞ FILE DƯỚI CON TRỎ Ở SPLIT PHẢI (bạn haozxje yêu cầu 2026-12-09, chốt lại từ "tab mới" sang "split phải"): `HaozOpenPathSplit()`, `s:PathClean()`, `s:PathUnderCursor()`, `s:ResolvePath()`, `s:BufNrForPath()`, `s:JumpToBuf()`, `s:RightSplit()`; mapping `<expr> gf` (diff -> `gf` gốc) + `<C-LeftMouse>`. `s:RightSplit()` bật TẠM `''splitright''` rồi `:vertical …` vì Vim 8.0 nuốt `belowright` khi đứng sau `vertical` (bài học v7.290). File đã mở thì KHÔNG tạo split, chỉ nhảy con trỏ (`s:JumpToBuf()` quét `tabpagebuflist()` mọi tab).')
     call add(l:L, '  • (v7.297) `gf` MỞ TAB MỚI (bạn haozxje yêu cầu 2026-12-13, đổi lại từ "split phải" sang "tab mới"): `HaozOpenPathTab()` thay `HaozOpenPathSplit()` — chưa mở thì `:tabedit` (buffer đã nạp mà không hiện ở đâu thì `tabnew` + `:buffer N`), đã mở thì `s:JumpToBuf()` nhảy thẳng tới tab đó, KHÔNG tạo tab trùng. Bỏ `s:RightSplit()` và `g:haoz_openpath_width` (không còn split nên không cần độ rộng).')
     call add(l:L, '  • (v7.298) VẠCH CON TRỎ (cursorline/cursorcolumn) ĐỔI SANG NỀN STATUS BAR (bạn haozxje yêu cầu 2026-12-13): `guibg=#001933` = đúng `guibg` của `StatusLine`, `ctermbg=236`, thêm `gui=NONE cterm=NONE term=NONE` vì `CursorLine` mặc định `term=underline` còn `CursorColumn` mặc định `term=reverse` (để nguyên là cterm ĐẢO fg/bg — bài học v7.293). Trước đó cả hai là xám `#363636`.')
+    call add(l:L, '  • (v7.299) `<F8>` = ẨN/HIỆN DẢI TERMINAL, BỎ BIND `<F9>` (bạn haozxje yêu cầu 2026-12-13): từ v7.270 `<F8>` bị đổi sang "đảo Job ⇄ Normal" nên mất chức năng ẩn/hiện — nay `<F8>` gọi `HaozTermToggle()` y như `<C-P>` (job không bị kill; mở lại đúng số cửa sổ + đúng cỡ đã nhớ), map ở Normal/Insert/terminal. `HaozTermFocusToggle()` vẫn còn nhưng KHÔNG bind. `<F9>` không còn tạo terminal mới (hàm `HaozTermNew()` vẫn còn, dùng `n` trong panel termlist); F9 giờ TRỐNG.')
     call add(l:L, '  • THANH CUỘN NGANG: `set guioptions+=b` (bottom scrollbar) trong khối `has(''gui_running'')`; thanh dọc vẫn giữ nguyên. Thanh ngang chỉ chạy khi buffer `nowrap` và dòng dài hơn cửa sổ.')
     call add(l:L, '  • `Alt-Z` Toggle line wrap — MẶC ĐỊNH **NOWRAP cho MỌI file** (`set nowrap`; `linebreak` + `breakindent` + `↪` vẫn giữ, chỉ hiện khi bạn bật wrap.  *.md cũng nowrap khi mở lần đầu)')
     call add(l:L, '  • *.md + AUTOREAD: mặc định md (`nowrap`, `shiftwidth=4`) CHỈ đặt LẦN ĐẦU buffer được nạp (`s:MdBufferDefaults()` + cờ `b:haoz_md_defaults`). Trước đây autocmd chạy ở mọi `BufReadPost`/`WinEnter` nên sau mỗi lần file bị ghi lại từ ngoài, `wrap` bạn tự bật bị đè về 0. Giờ bật wrap là giữ nguyên.')
@@ -6394,31 +6395,26 @@ tnoremap <silent> <M-Left>  <C-\><C-n>:call WinListNavLeft()<CR>
 tnoremap <silent> <M-Right> <C-\><C-n>:call WinListNavRight()<CR>
 tnoremap <silent> <C-w>     <C-\><C-n><C-w>
 
-" ── <F8> ĐẢO Job ⇄ Normal, Ở LẠI CỬA SỔ TERMINAL (v7.270) ─────────────────
-" Ở Terminal-Job mode Vim đưa CHUỘT cho shell nên lăn chuột / kéo thanh trượt
-" không tác dụng lên Vim; mà muốn gõ lệnh shell thì buộc phải ở Job mode.
-" <F8> đảo qua lại HAI CHẾ ĐỘ ĐÓ, KHÔNG đổi cửa sổ (bạn haozxje yêu cầu
-" 2026-12-03 — trước đây F8 còn nhảy về cửa sổ code, giờ thì không):
-"   • đang Job mode            -> Terminal-Normal, vẫn đứng trong terminal:
-"                                 lăn chuột, kéo thanh trượt, di chuyển/yank;
-"   • đang Terminal-Normal     -> bật lại Job ngay (không phải bấm `i`);
-"   • đang ở cửa sổ code/panel -> nhảy vào cửa sổ terminal + Job như cũ.
-" Muốn RA cửa sổ code: `<C-w>` rồi `<C-w>` (hoặc chuột, hoặc `<M-Left/Right>`).
-" Map ở CẢ Normal và Insert vì Insert của cửa sổ code cũng phải gọi được.
+" ── <F8> ẨN / HIỆN DẢI TERMINAL (v7.299, bạn haozxje yêu cầu 2026-12-13) ────
+" TRƯỚC v7.299 `<F8>` đảo Job ⇄ Normal (v7.270) nên KHÔNG còn ẩn/hiện được —
+" bạn ấy báo đúng lỗi đó. Nay `<F8>` làm ĐÚNG việc ẩn/hiện, y như `<C-P>`:
+" cùng hàm `HaozTermToggle()`, job KHÔNG bị kill.
+"   • đang ẩn  -> dựng lại dải terminal, đúng số cửa sổ + đúng cỡ đã nhớ;
+"   • đang hiện -> ẩn dải, terminal vẫn chạy nền.
+" `HaozTermFocusToggle()` VẪN CÒN nhưng KHÔNG bind (đảo Job ⇄ Normal, ở lại cửa
+" sổ terminal — v7.270): cần thì `:call HaozTermFocusToggle()` hoặc tự map.
+" (giữ lại từ v7.270, KHÔNG bind từ v7.299) Đảo Terminal-Job ⇄ Terminal-Normal,
+" ở lại cửa sổ terminal; đang ở cửa sổ code thì nhảy vào terminal + Job.
 function! HaozTermFocusToggle() abort
     if !exists(':terminal')
         echo 'Vim nay khong co :terminal (can Vim >= 8.0.1795 co +terminal)'
         return
     endif
-
-    " ĐANG Ở CỬA SỔ TERMINAL (tức Terminal-Normal) -> bật lại Job, GIỮ cửa sổ
     if &buftype ==# 'terminal'
         call s:TermWake(bufnr('%'))
         call s:TermLog('f8: o lai terminal, bat Job')
         return
     endif
-
-    " ĐANG Ở CODE / PANEL -> vào cửa sổ terminal + Terminal-Job
     let l:tw = s:TermWinNr()
     if l:tw == -1
         call HaozTermOpen()
@@ -6429,12 +6425,10 @@ function! HaozTermFocusToggle() abort
     call s:TermWake(winbufnr(l:tw))
     call s:TermLog('f8: vao terminal, win ' . l:tw)
 endfunction
-nnoremap <silent> <F8> :call HaozTermFocusToggle()<CR>
-inoremap <silent> <F8> <Esc>:call HaozTermFocusToggle()<CR>
-" Job mode -> Terminal-Normal: KHÔNG gọi hàm (hàm sẽ bật Job trở lại ngay),
-" chỉ gửi `<C-\><C-n>`; không đổi cửa sổ nên không có WinEnter -> không có
-" timer nào tự bật lại Job.
-tnoremap <silent> <F8> <C-\><C-n>
+
+nnoremap <silent> <F8> :call HaozTermToggle()<CR>
+inoremap <silent> <F8> <Esc>:call HaozTermToggle()<CR>
+tnoremap <silent> <F8> <C-\><C-n>:call HaozTermToggle()<CR>
 
 " ── CHẾ ĐỘ CHỌN TEXT TRONG TERMINAL (v7.268; BỎ PHÍM TẮT từ v7.274) ───────
 " Ở Terminal-Job mode Vim đưa CHUỘT cho shell (`:h terminal-typing`) nên kéo
@@ -6600,13 +6594,13 @@ nnoremap <silent> <F1> :call ToggleVimrcManual()<CR>
 " split dưới (1/4 màn hình). MỖI terminal là MỘT buffer `:terminal`; cửa sổ
 " terminal chỉ hiển thị 1 buffer tại một thời điểm, nên mở nhiều terminal
 " KHÔNG sinh thêm split (layout không bung) — chuyển nhau bằng panel.
-"   • `<F9>` ở bất cứ đâu     — TERMINAL MỚI (shell mới), nhảy vào gõ luôn
-"   • panel `n`               — terminal mới
+"   • `<F8>` ở bất cứ đâu     — ẨN / HIỆN dải terminal (v7.299; job vẫn chạy)
+"   • panel `n`               — terminal mới (nhóm mới + shell); `<F9>` đã bỏ từ v7.299
 "   • panel `<CR>`/double-click — hiện terminal ở dòng đó
 "   • panel `d`               — đóng hẳn terminal ở dòng đó (kill job)
 "   • panel `q`               — ẩn cả vùng terminal (như `<C-P>`)
 "   • `<C-P>`                 — ẩn/hiện vùng terminal (panel đi kèm)
-"   • `<F8>`                  — đảo focus terminal ⇄ cửa sổ code
+"   • `<F8>`                  — ẩn / hiện dải terminal (v7.299; trước đó là đảo Job ⇄ Normal)
 let s:tlist_name    = '__TermList__'
 let s:tlist_width   = 22
 let s:term_last_buf = -1
@@ -6615,7 +6609,7 @@ let s:term_last_buf = -1
 " NHÓM, mỗi nhóm là một "vùng terminal": panel in `=== Terminal N ===` rồi liệt
 " kê các terminal của nhóm đó bên dưới; dải CHỈ hiện các terminal của NHÓM ĐANG
 " CHỌN (nhóm khác vẫn sống, `bufhidden=hide`, bấm vào dòng là chuyển nhóm).
-"   • `n` / `<F9>`  — NHÓM MỚI + shell mới trong nhóm đó
+"   • `n`           — NHÓM MỚI + shell mới trong nhóm đó (`<F9>` đã bỏ từ v7.299)
 "   • `s`           — tách thêm cửa sổ TRONG nhóm đang hiện
 "   • `<CR>` 1 dòng — nhảy tới cửa sổ đang hiện terminal đó, khác nhóm thì
 "                     chuyển hẳn dải sang nhóm của nó
@@ -7606,7 +7600,7 @@ function! s:TermSplitMerge() abort
     call s:TermLog('split: gop ve 1 cua so')
 endfunction
 
-" Terminal MỚI (shell mới) — dùng cho `<F9>` và `n` trong panel
+" Terminal MỚI (shell mới) — dùng cho `n` trong panel (`<F9>` đã bỏ từ v7.299)
 " ── PANEL `q`: KILL HẾT TERMINAL + ẨN VÙNG (v7.276) ────────────────────────
 " Trước đây (v7.275) `q` chỉ gọi `HaozTermToggle()` = ẨN vùng như `<C-P>`, job
 " vẫn chạy nên "bấm `q` mà terminal không tắt" (bạn haozxje báo 2026-12-03).
@@ -7622,7 +7616,7 @@ function! HaozTermCloseAll() abort
     call s:TermLog('panel q -> kill terminal o dong dang chon')
 endfunction
 
-" (v7.289) `n` trong panel / `<F9>`: TẠO MỘT VÙNG (NHÓM) TERMINAL MỚI.
+" (v7.289) `n` trong panel (trước đây cả `<F9>`, đã bỏ từ v7.299): TẠO MỘT VÙNG TERMINAL MỚI.
 " Thứ tự MỚI — dọn TRƯỚC, tạo shell SAU:
 "   1. vùng đang ẩn thì hiện lại trước (giữ hành vi cũ);
 "   2. nhớ bố cục nhóm đang hiện, tăng `s:term_gid`, đóng HẾT cửa sổ terminal
@@ -7675,9 +7669,9 @@ function! HaozTermNew() abort
         \ . ' wins=' . winnr('$'))
 endfunction
 
-nnoremap <silent> <F9> :call HaozTermNew()<CR>
-inoremap <silent> <F9> <Esc>:call HaozTermNew()<CR>
-tnoremap <silent> <F9> <C-\><C-n>:call HaozTermNew()<CR>
+" (v7.299) BỎ BIND `<F9>` (bạn haozxje yêu cầu 2026-12-13): F9 không còn tạo
+" terminal mới. Hàm `HaozTermNew()` vẫn còn — vào terminal bằng `n` trong panel
+" termlist (`<C-P>` mở dải, `n` = nhóm mới + shell).
 
 " ── SHELL GÕ `exit` -> DỌN DẢI TERMINAL (v7.268) ───────────────────────────
 " Vim KHÔNG có event báo job của `:terminal` đã kết thúc (`TermClose` không
