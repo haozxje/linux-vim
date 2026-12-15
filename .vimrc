@@ -1,6 +1,6 @@
 " ╔══════════════════════════════════════════════════════════════════════════╗
 " ║  Author   : haozxje                                                      ║
-" ║  Version  : 7.299                                                        ║
+" ║  Version  : 7.300                                                        ║
 " ║  Modified : 2026-12-13                                                   ║
 " ║  Desc     : Personal GVIM configuration — themes, keymaps, WinList       ║
 " ║             (always-on) + on-demand NERDTree, statusline with            ║
@@ -5999,6 +5999,7 @@ function! s:VimrcManualContent() abort
     call add(l:L, '  • (v7.297) `gf` MỞ TAB MỚI (bạn haozxje yêu cầu 2026-12-13, đổi lại từ "split phải" sang "tab mới"): `HaozOpenPathTab()` thay `HaozOpenPathSplit()` — chưa mở thì `:tabedit` (buffer đã nạp mà không hiện ở đâu thì `tabnew` + `:buffer N`), đã mở thì `s:JumpToBuf()` nhảy thẳng tới tab đó, KHÔNG tạo tab trùng. Bỏ `s:RightSplit()` và `g:haoz_openpath_width` (không còn split nên không cần độ rộng).')
     call add(l:L, '  • (v7.298) VẠCH CON TRỎ (cursorline/cursorcolumn) ĐỔI SANG NỀN STATUS BAR (bạn haozxje yêu cầu 2026-12-13): `guibg=#001933` = đúng `guibg` của `StatusLine`, `ctermbg=236`, thêm `gui=NONE cterm=NONE term=NONE` vì `CursorLine` mặc định `term=underline` còn `CursorColumn` mặc định `term=reverse` (để nguyên là cterm ĐẢO fg/bg — bài học v7.293). Trước đó cả hai là xám `#363636`.')
     call add(l:L, '  • (v7.299) `<F8>` = ẨN/HIỆN DẢI TERMINAL, BỎ BIND `<F9>` (bạn haozxje yêu cầu 2026-12-13): từ v7.270 `<F8>` bị đổi sang "đảo Job ⇄ Normal" nên mất chức năng ẩn/hiện — nay `<F8>` gọi `HaozTermToggle()` y như `<C-P>` (job không bị kill; mở lại đúng số cửa sổ + đúng cỡ đã nhớ), map ở Normal/Insert/terminal. `HaozTermFocusToggle()` vẫn còn nhưng KHÔNG bind. `<F9>` không còn tạo terminal mới (hàm `HaozTermNew()` vẫn còn, dùng `n` trong panel termlist); F9 giờ TRỐNG.')
+    call add(l:L, '  • (v7.300) THOÁT GVIM KHÔNG HỎI "JOB STILL RUNNING" (bạn haozxje yêu cầu 2026-12-13): buffer `:terminal` đang chạy job bị Vim coi là modified nên `:q`/`:qa`/bấm X hiện hộp thoại. Vim >= 8.1: `term_setkill(buf, ''kill'')` đặt trong `s:TermSetupWindow()` (có kill method thì đóng cửa sổ không còn E947). Vim 8.0: augroup `HaozTermQuit` — `QuitPre` xoá cờ ''modified'' của mọi buffer terminal (KHÔNG kill job, Cancel thì shell còn nguyên), `VimLeavePre` kill hết job khi thoát thật. Tắt: `let g:haoz_term_kill_on_exit = 0`.')
     call add(l:L, '  • THANH CUỘN NGANG: `set guioptions+=b` (bottom scrollbar) trong khối `has(''gui_running'')`; thanh dọc vẫn giữ nguyên. Thanh ngang chỉ chạy khi buffer `nowrap` và dòng dài hơn cửa sổ.')
     call add(l:L, '  • `Alt-Z` Toggle line wrap — MẶC ĐỊNH **NOWRAP cho MỌI file** (`set nowrap`; `linebreak` + `breakindent` + `↪` vẫn giữ, chỉ hiện khi bạn bật wrap.  *.md cũng nowrap khi mở lần đầu)')
     call add(l:L, '  • *.md + AUTOREAD: mặc định md (`nowrap`, `shiftwidth=4`) CHỈ đặt LẦN ĐẦU buffer được nạp (`s:MdBufferDefaults()` + cờ `b:haoz_md_defaults`). Trước đây autocmd chạy ở mọi `BufReadPost`/`WinEnter` nên sau mỗi lần file bị ghi lại từ ngoài, `wrap` bạn tự bật bị đè về 0. Giờ bật wrap là giữ nguyên.')
@@ -6183,9 +6184,52 @@ function! s:TermSetupWindow(buf) abort
     " haozxje báo 2026-12-03). Tên ĐẶT TAY (`r`) không có ngoặc ->
     " `HaozTermStatusTitle()` bọc cho đồng bộ.
     setlocal statusline=\ %{HaozTermStatusTitle()}\ Ctrl\ P:\ toggle\ termlist+terminal
+    " (v7.300) ĐÓNG CỬA SỔ / THOÁT KHÔNG HỎI "JOB STILL RUNNING": buffer
+    " terminal đang chạy job bị Vim coi là 'modified' nên `:q` hiện hộp thoại.
+    " Theo :h terminal-close, khi đã đặt kill method thì đóng cửa sổ KHÔNG còn
+    " E947 (job bị kill theo cách này). Vim 8.0 không có hàm -> xem augroup
+    " `HaozTermQuit` bên dưới.
+    if exists('*term_setkill')
+        silent! call term_setkill(a:buf, 'kill')
+    endif
     " (v7.268) bật đồng hồ theo dõi shell vừa hiện — gõ `exit` là dọn dải terminal
     call s:TermExitWatch()
 endfunction
+
+" ── THOÁT KHÔNG HỎI "JOB STILL RUNNING" (v7.300) ────────────────────────────
+" Vim 8.0 (máy bạn haozxje) KHÔNG có `term_setkill()` nên phải chặn ở đây:
+"   • `QuitPre`  : xoá cờ 'modified' của MỌI buffer terminal -> bước kiểm tra
+"                  "No write since last change" của Vim đi qua, không hiện hộp
+"                  thoại. KHÔNG kill job (nếu bạn Cancel lệnh quit thì shell
+"                  vẫn còn nguyên).
+"   • `VimLeavePre`: kill hết job cho sạch tiến trình khi Vim thực sự thoát.
+" `setbufvar(..., '&modified', 0)` chỉ là CỜ, không mất nội dung scrollback.
+" Tắt hành vi này: `let g:haoz_term_kill_on_exit = 0` trước khi source.
+let g:haoz_term_kill_on_exit = get(g:, 'haoz_term_kill_on_exit', 1)
+
+function! s:TermClearModified() abort
+    if !get(g:, 'haoz_term_kill_on_exit', 1) || !exists('*term_list')
+        return
+    endif
+    for l:b in term_list()
+        silent! call setbufvar(l:b, '&modified', 0)
+    endfor
+endfunction
+
+function! s:TermKillAll() abort
+    if !get(g:, 'haoz_term_kill_on_exit', 1) || !exists('*term_list')
+        return
+    endif
+    for l:b in term_list()
+        silent! call job_stop(l:b, 'kill')
+    endfor
+endfunction
+
+augroup HaozTermQuit
+    autocmd!
+    autocmd QuitPre      * call s:TermClearModified()
+    autocmd VimLeavePre  * call s:TermKillAll()
+augroup END
 
 " Cửa sổ CODE để tách vùng terminal: ưu tiên buffer đang làm việc, rồi cửa
 " sổ nội dung đầu tiên (bỏ panel WinList/TermList/NERDTree). Tách từ ĐÂY (chứ
