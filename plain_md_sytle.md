@@ -80,8 +80,14 @@
           độ dài ký tự.
 
     2.7 Code
-        - Không dùng hàng rào ba backtick hay ba ngã.
-        - Code chỉ là các dòng thụt đúng cột nội dung, giữ thụt tương đối gốc.
+        - Code viết trong khối hàng rào ba backtick: dòng mở là ba backtick kèm
+          tên ngôn ngữ (tuỳ chọn, vd systemverilog hoặc text), dòng đóng là ba
+          backtick; đây là cú pháp markdown DUY NHẤT còn dùng và CHỈ cho code.
+        - Hàng rào mở/đóng thụt đúng cột nội dung của đề mục chứa nó; code bên
+          trong giữ thụt tương đối gốc.
+        - Trong khối hàng rào không kiểm cú pháp markdown nào khác.
+        - Code không rào (dòng thụt sâu hơn cột nội dung) vẫn hợp lệ nhưng chỉ
+          là chữ trắng, không tô màu theo ngôn ngữ.
         - Trước và sau khối code có một dòng trống.
 
     2.8 Link và ảnh
@@ -112,7 +118,7 @@
     STT | Việc kiểm                                    | Cách kiểm
     ----+----------------------------------------------+---------------------------
     1.  | Dòng 1 là "0 Contents", liệt kê đủ mọi đề mục | so số mục với heading
-    2.  | Không còn ký hiệu markdown                    | grep dấu thăng, sao, backtick
+    2.  | Không còn ký hiệu markdown (trừ hàng rào ``` của khối code) | grep dấu thăng, sao, backtick
     3.  | Mọi đề mục có số, thụt đúng (cấp - 1) * 4    | regex số ở đầu dòng
     4.  | Không nhảy cấp số                             | 1.1 xong phải 1.2, không 1.3
     5.  | Một dòng trống trước đề mục, quanh bảng/code | không trống sau đề mục
