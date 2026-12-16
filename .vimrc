@@ -1,6 +1,6 @@
 " ╔══════════════════════════════════════════════════════════════════════════╗
 " ║  Author   : haozxje                                                      ║
-" ║  Version  : 7.301                                                        ║
+" ║  Version  : 7.302                                                        ║
 " ║  Modified : 2026-12-15                                                   ║
 " ║  Desc     : Personal GVIM configuration — themes, keymaps, WinList       ║
 " ║             (always-on) + on-demand NERDTree, statusline with            ║
@@ -4650,29 +4650,44 @@ endfunction
 command! ClosedInfo call ClosedInfo()
 
 function! s:CollectLayoutLeaves(node, out) abort
-    if a:node[0] ==# 'leaf'
+    " winlayout() trả DẠNG LỒNG: ['leaf', id] | ['row', [con, con...]] |
+    " ['col', [con, con...]] — các con nằm trong MỘT list ở node[1].
+    " (Bản cũ duyệt 'for child in node[1:]' nên gặp đúng list con -> so sánh
+    " List với 'leaf' nổ E691 trên Vim mới và bỏ sót cửa sổ khi chia nhánh.)
+    if type(a:node) != type([]) || empty(a:node) | return | endif
+    if type(a:node[0]) == type('') && a:node[0] ==# 'leaf'
         call add(a:out, a:node[1])
         return
     endif
     for l:child in a:node[1:]
-        call s:CollectLayoutLeaves(l:child, a:out)
+        if type(l:child) == type([])
+            for l:c in l:child
+                call s:CollectLayoutLeaves(l:c, a:out)
+            endfor
+        endif
     endfor
 endfunction
 
 function! s:PruneLayout(node) abort
-    if a:node[0] ==# 'leaf'
+    if type(a:node) != type([]) || empty(a:node) | return [] | endif
+    if type(a:node[0]) == type('') && a:node[0] ==# 'leaf'
         let l:bn = winbufnr(a:node[1])
         if l:bn <= 0 | return [] | endif
         if WinListIsWinList(l:bn) || WinListIsNERDTree(l:bn) | return [] | endif
         if WinListIsSpecial(l:bn) | return [] | endif
+        if getbufvar(l:bn, '&buftype') ==# 'terminal' | return [] | endif
         return a:node
     endif
 
     let l:kids = []
     for l:child in a:node[1:]
-        let l:p = s:PruneLayout(l:child)
-        if !empty(l:p)
-            call add(l:kids, l:p)
+        if type(l:child) == type([])
+            for l:c in l:child
+                let l:p = s:PruneLayout(l:c)
+                if !empty(l:p)
+                    call add(l:kids, l:p)
+                endif
+            endfor
         endif
     endfor
 
@@ -5078,11 +5093,24 @@ function! s:SessionRead(path) abort
 endfunction
 
 function! s:PruneSessions() abort
+    " Giữ tối đa g:session_max file. Khi vượt: xoá session TỰ ĐỘNG (auto) CŨ
+    " NHẤT trước để không đè mất session bạn tự lưu tay (F3); hết auto rồi mới
+    " xoá file cũ nhất nói chung.
     let l:files = s:SessionFiles()
-    if len(l:files) <= g:session_max | return | endif
-    for l:f in l:files[g:session_max :]
-        silent! call delete(l:f)
-    endfor
+    while len(l:files) > g:session_max
+        let l:idx = -1
+        let l:i = len(l:files) - 1
+        while l:i >= 0
+            if fnamemodify(l:files[l:i], ':t') =~# '^session-auto-'
+                let l:idx = l:i
+                break
+            endif
+            let l:i -= 1
+        endwhile
+        if l:idx == -1 | let l:idx = len(l:files) - 1 | endif
+        silent! call delete(l:files[l:idx])
+        call remove(l:files, l:idx)
+    endwhile
 endfunction
 
 function! s:SessionSnapshot() abort
@@ -5099,9 +5127,31 @@ function! s:SessionSnapshot() abort
     return {'saved': strftime('%Y-%m-%d %H:%M:%S'), 'tabs': l:tabs}
 endfunction
 
-function! s:SaveSession(...) abort
-    let l:label = a:0 > 0 ? substitute(a:1, '[^0-9A-Za-z._-]', '-', 'g') : ''
+function! s:WriteSession(data, label, silent) abort
+    let l:data  = a:data
+    let l:label = substitute(a:label, '[^0-9A-Za-z._-]', '-', 'g')
     let l:label = substitute(l:label, '^-\+\|-\+$', '', 'g')
+    let l:data.label = l:label
+    let l:stamp = strftime('%Y%m%d-%H%M%S')
+    let l:name  = 'session-' . (l:label ==# '' ? '' : l:label . '-') . l:stamp . '.json'
+    let l:path  = s:SessionsDir() . '/' . l:name
+    try
+        call writefile([json_encode(l:data)], l:path)
+    catch
+        if !a:silent
+            echo 'SaveSession: cannot write ' . l:path
+        endif
+        return ''
+    endtry
+    call s:PruneSessions()
+    if !a:silent
+        echo 'Session saved: ' . l:name . '  (' . len(l:data.tabs) . ' tabs)'
+    endif
+    return l:path
+endfunction
+
+function! s:SaveSession(...) abort
+    let l:label = a:0 > 0 ? a:1 : ''
 
     let l:data = s:SessionSnapshot()
     if empty(l:data.tabs)
@@ -5110,18 +5160,11 @@ function! s:SaveSession(...) abort
         return ''
     endif
 
-    let l:data.label = l:label
-    let l:stamp = strftime('%Y%m%d-%H%M%S')
-    let l:name  = 'session-' . (l:label ==# '' ? '' : l:label . '-') . l:stamp . '.json'
-    let l:path  = s:SessionsDir() . '/' . l:name
-    try
-        call writefile([json_encode(l:data)], l:path)
-    catch
-        echo 'SaveSession: cannot write ' . l:path
-        return ''
-    endtry
-    call s:PruneSessions()
-    echo 'Session saved: ' . l:name . '  (' . len(l:data.tabs) . ' tabs)'
+    let l:path = s:WriteSession(l:data, l:label, 0)
+    if l:path !=# ''
+        " lưu tay xong thì ghi nhớ trạng thái -> auto-save không ghi trùng
+        let s:session_auto_sig = s:SessionSig(l:data.tabs)
+    endif
     return l:path
 endfunction
 
@@ -5169,6 +5212,23 @@ function! s:BuildTabFromSnapshot(snap, index) abort
 endfunction
 
 function! s:RestoreSession(sess) abort
+    " Chặn auto-save trong lúc dựng lại tab/split (BuildTab bắn TabNew/WinNew/
+    " BufReadPost liên tiếp) và huỷ timer auto đang chờ.
+    let l:was_restoring = s:session_restoring
+    let s:session_restoring = 1
+    if s:session_auto_timer != -1
+        silent! call timer_stop(s:session_auto_timer)
+        let s:session_auto_timer = -1
+    endif
+    try
+        return s:RestoreSessionInner(a:sess)
+    finally
+        let s:session_restoring = l:was_restoring
+        let s:session_auto_sig = s:SessionSig(s:SessionSnapshot().tabs)
+    endtry
+endfunction
+
+function! s:RestoreSessionInner(sess) abort
     if type(a:sess) != type({}) | return 0 | endif
     let l:tabs = get(a:sess, 'tabs', [])
     if empty(l:tabs)
@@ -5348,6 +5408,100 @@ if has('gui_running')
 endif
 command! -nargs=? SaveSession call <SID>SaveSession(<q-args>)
 command! SessionPicker call SessionPicker()
+
+" ── TỰ ĐỘNG LƯU SESSION (v7.302) ──────────────────────────────────────────
+" Mỗi khi MỞ THÊM file / tab / split (hoặc đóng tab/split -> bố cục đổi) thì
+" hẹn giờ g:session_auto_delay ms; hết giờ chụp snapshot, SO VỚI LẦN AUTO
+" TRƯỚC — trùng thì bỏ qua (panel WinList/NERDTree/terminal không tính vào
+" snapshot nên mở chúng không sinh file rác). Khác thì ghi
+" session-auto-YYYYmmdd-HHMMSS.json. File auto bị xoá TRƯỚC khi chạm
+" g:session_max = 20 (bảo toàn session lưu tay F3).
+" Tắt: let g:session_auto = 0. Không tự lưu lúc khởi động: đợi VimEnter
+" xong g:session_auto_arm_ms ms mới bật.
+let g:session_auto         = 1
+let g:session_auto_delay   = 1200
+let g:session_auto_label   = 'auto'
+let g:session_auto_arm_ms  = 1500
+let s:session_auto_ready   = 0
+let s:session_auto_timer   = -1
+let s:session_auto_sig     = ''
+let s:session_restoring    = 0
+
+function! s:SessionCanon(x) abort
+    " Chuỗi chuẩn hoá (khoá dict đã sort) để so trạng thái không phụ thuộc
+    " thứ tự khoá của json_encode.
+    if type(a:x) == type({})
+        let l:p = []
+        for l:k in sort(keys(a:x))
+            call add(l:p, string(l:k) . ':' . s:SessionCanon(a:x[l:k]))
+        endfor
+        return '{' . join(l:p, ',') . '}'
+    elseif type(a:x) == type([])
+        let l:p = []
+        for l:v in a:x
+            call add(l:p, s:SessionCanon(l:v))
+        endfor
+        return '[' . join(l:p, ',') . ']'
+    endif
+    return string(a:x)
+endfunction
+
+function! s:SessionSig(tabs) abort
+    " Chữ ký để so trạng thái auto-save: chỉ gồm thứ tự cửa sổ (path+name) và
+    " hướng chia của từng tab — BỎ 'active', bề rộng/chiều cao, số hiệu buffer.
+    " Đổi cửa sổ/tab đang focus (WinList sync có thể làm lệch width vài cột)
+    " KHÔNG phải mở thêm gì -> không sinh session mới.
+    let l:stripped = []
+    for l:t in a:tabs
+        let l:ws = []
+        for l:w in get(l:t, 'wins', [])
+            call add(l:ws, [get(l:w, 'path', ''), get(l:w, 'name', '')])
+        endfor
+        call add(l:stripped, {'dir': get(l:t, 'dir', ''), 'wins': l:ws})
+    endfor
+    return s:SessionCanon(l:stripped)
+endfunction
+
+function! s:SessionAutoArm() abort
+    let s:session_auto_ready = 1
+endfunction
+
+function! s:SessionAutoSchedule() abort
+    if !get(g:, 'session_auto', 1) | return | endif
+    if !s:session_auto_ready || s:session_restoring | return | endif
+    if bufname('%') ==# get(g:, 'session_picker_buf', '__SessionPicker__') | return | endif
+    if exists('*timer_start')
+        if s:session_auto_timer != -1
+            silent! call timer_stop(s:session_auto_timer)
+        endif
+        let s:session_auto_timer = timer_start(get(g:, 'session_auto_delay', 1200),
+            \ {-> s:SessionAutoTick()})
+    else
+        call s:SessionAutoTick()
+    endif
+endfunction
+
+function! s:SessionAutoTick(...) abort
+    let s:session_auto_timer = -1
+    if !get(g:, 'session_auto', 1) || s:session_restoring | return | endif
+    if bufname('%') ==# get(g:, 'session_picker_buf', '__SessionPicker__') | return | endif
+    let l:data = s:SessionSnapshot()
+    if empty(get(l:data, 'tabs', [])) | return | endif
+    let l:sig = s:SessionSig(l:data.tabs)
+    if l:sig ==# s:session_auto_sig | return | endif
+    if s:WriteSession(l:data, get(g:, 'session_auto_label', 'auto'), 1) !=# ''
+        let s:session_auto_sig = l:sig
+    endif
+endfunction
+
+augroup HaozSessionAuto
+    autocmd!
+    autocmd TabNew,TabClosed,WinNew,BufReadPost,BufNewFile call s:SessionAutoSchedule()
+    if exists('##WinClosed')
+        autocmd WinClosed * call s:SessionAutoSchedule()
+    endif
+    autocmd VimEnter * call timer_start(get(g:, 'session_auto_arm_ms', 1500), {-> s:SessionAutoArm()})
+augroup END
 
 function! QuickReplace(args) abort
     let l:idx         = -1
@@ -5820,6 +5974,7 @@ function! s:VimrcManualContent() abort
     call add(l:L, '  • `*.md` mang ft `md`, KHÔNG gọi `md#setup()` (7 phím leader `\= \- \l \x \t \z \p` của plugin đã bỏ; chỉ giữ fold + lệnh)')
     call add(l:L, '  • FTPPLUGIN md ĐÃ TẮT: đầu file `~/.vim/ftplugin/md.vim` có công tắc `g:md_ftplugin_enable` (mặc định 0 -> `finish` ngay). Buffer .md CHỈ còn syntax tô màu + fold/nowrap của vimrc. Bật lại toàn bộ tính năng md: `let g:md_ftplugin_enable = 1`. → plugin `hughbien/md-vim`; bản riêng của haozxje CHỈ 2 file: `~/.vim/syntax/md.vim` + `~/.vim/ftplugin/md.vim` (repo KHÔNG có autoload/ — md#setup nằm ngay trong ftplugin). Ngôn ngữ trong fence: `g:md_fenced_languages` (sv, v, c, …) Bản riêng: chữ thường TRẮNG; **đậm**/*nghiêng* đổi sang REGION nên tô được cả khi xuống dòng; dòng thụt 4 space VẪN có syntax (tắt: `let g:md_indent_is_code = 0`); mục list chia 3 cấp màu theo độ thụt (0-3 / 4-7 / >=8 space). `code` chứa `/` (đường dẫn) = XANH BIỂN; dấu ``` mở/đóng fence = CAM (không nền).  NỀN XÁM `g:md_fence_bg` có cạnh TRÁI = lề NHỎ NHẤT của khối (các dòng THẲNG CỘT) và chạy tới HẾT DÒNG; cạnh phải cũng thẳng hàng nên thành hình chữ nhật.  Mặc định `#363636` = đúng màu `highlight CursorLine` trong vimrc. Cạnh phải thẳng hàng nhờ formatter đệm space cuối dòng trong fence (`let g:md_fence_pad = 0` để tắt; `g:md_fence_bg = ''NONE''` để tắt hẳn nền).  Chữ có màu riêng vẫn giữ màu. Nền do ftplugin/md.vim vẽ bằng matchaddpos (`s:FenceBgApply`), KHÔNG bằng syntax: `syn keyword` đứng đầu dòng luôn thắng syn match/region nên tô nền bằng syntax thì dòng mở đầu bằng bit/if/constraint/end bị mất nền. BẢNG markdown cũng được tô nền y như khối ``` (`g:md_table_bg = 0` để tắt); dòng phân cách `| --- |` màu XANH BIỂN giống path (mdTableHead). Phím: CHỈ `za` (toggle fold hiện tại) + `zo` (toggle tất cả) FORMAT: TẮT HẾT.  Không tự format khi mở/sửa/ghi file, và `:MdFormatTable` cũng đã tắt (chỉ báo "disabled").  Chỉ còn SYNTAX tô màu.  Nếu thật sự cần: `:MdFormat` (format cả file) hoặc bật tự format bằng `let g:md_autoformat = 1`. `indentexpr` giữ lề mục con; `<Tab>` (sw=4) để lùi thêm 1 cấp. (Code căn bảng vẫn còn nguyên trong ftplugin, nhưng KHÔNG chạy ở đâu cả vì format đã tắt — bật lại bằng g:md_autoformat=1 hoặc gọi :MdFormat.)')
     call add(l:L, '  • (v7.301) NOTE TEXT THUẦN (khuôn 2026-12-15, README §16): note mở đầu bằng dòng "0 Contents" được syntax/md.vim tô theo chế độ text thuần — đề mục số+space (1 / 1.1 / 1.1.1, thụt (cấp-1)*4), vùng 0 Contents, bullet "- " (đỏ/vàng/cyan theo thụt 4-7 / 8-11 / >=12), bảng text thẳng cột + dòng kẻ "-+-", `[image: …]`, link "(http…)", dòng "---". Code = dòng thụt sâu hơn: chữ trắng thường (không fence, không tô theo ngôn ngữ). Note markdown cũ (đầu file "# Contents") vẫn tô đúng như trước. Ép chế độ: `let g:md_plain_text = 0` (markdown) / `1` (text thuần).')
+    call add(l:L, '  • (v7.302) TỰ ĐỘNG LƯU SESSION (bạn haozxje yêu cầu 2026-12-15): autocmd `HaozSessionAuto` trên `TabNew,TabClosed,WinNew,BufReadPost,BufNewFile` (+ `WinClosed` nếu Vim có) gọi `s:SessionAutoSchedule()` — debounce `g:session_auto_delay` (1200 ms), timer gọi `s:SessionAutoTick()` -> `s:SessionSnapshot()` -> so chuỗi chuẩn hoá `s:SessionSig(tabs)` (chỉ path+name theo thứ tự + dir của từng tab; BỎ active/w/h/nr — đổi focus hay WinList sync lệch width không sinh file) với `s:session_auto_sig`; trùng thì bỏ, khác thì `s:WriteSession(data, ''auto'', 1)` (im lặng) -> `session-auto-<stamp>.json`. Kèm sửa lỗi cũ `s:CollectLayoutLeaves()`/`s:PruneLayout()`: `winlayout()` trả dạng LỒNG `[''row'', [con, con…]]` — bản cũ duyệt `node[1:]` nên so List với ''leaf'' nổ E691 trên Vim mới và bỏ sót cửa sổ khi chia nhánh; nay duyệt đúng list con (bỏ cả cửa sổ terminal khi xét hướng chia). `s:PruneSessions()` giờ xoá `session-auto-*` cũ nhất trước khi chạm `g:session_max = 20`, hết auto mới xoá file cũ nhất nói chung. `s:RestoreSession()` thành wrapper: bật `s:session_restoring`, huỷ timer, gọi `s:RestoreSessionInner()`, trong `finally` tắt cờ + ghi `s:session_auto_sig` theo trạng thái vừa khôi phục. `s:SaveSession()` lưu tay xong cũng cập nhật `s:session_auto_sig` để auto không ghi trùng. Công tắc: `g:session_auto` (1), `g:session_auto_delay` (1200), `g:session_auto_label` (''auto''), `g:session_auto_arm_ms` (1500).')
     call add(l:L, '  • THEO LINK NỘI BỘ: đặt con trỏ lên `[text](#anchor)` (bảng Contents) rồi `<C-]>` hoặc DOUBLE-CLICK -> nhảy tới tiêu đề có slug khớp (GitHub-style, giữ dấu tiếng Việt; không khớp chính xác thì so lần 2 sau khi bỏ dấu cả hai phía; vẫn không khớp thì so TIỀN TỐ, và anchor `%xx` được giải mã). Tiêu đề thụt lề bao nhiêu cũng được. Link không nằm dưới con trỏ mà dòng chỉ có 1 link thì vẫn nhảy.  Nhảy xong TỰ VỀ NORMAL (double-click không để lại Visual mode). Lệnh: `:MdLink`.  (`:MdSyn` = soi nhóm syntax/màu dưới con trỏ) (FOLD của .md xem mục ▶ FOLDING)')
     call add(l:L, '  • `noautoread` — KHÔNG tự nạp lại file khi file đổi trên đĩa (NFS lệch giờ làm Vim tưởng file đổi liên tục -> tự reload, MẤT dòng chưa ghi, con trỏ nhảy).  Muốn nạp lại: `:e` (hoặc `:e!`). `FileChangedShell` chặn nạp lại nếu buffer còn thay đổi chưa ghi.')
     call add(l:L, '  • SWAP FILE: vẫn bật (lưới an toàn cho auto-save), nhưng dồn về `~/.vim/swp/` — không rải *.swp trong cây source')
@@ -5951,6 +6106,7 @@ function! s:VimrcManualContent() abort
     call add(l:L, '▶ SESSION — lưu / khôi phục phiên làm việc (tab + split)')
     call add(l:L, '  • `<F3>`  Hỏi tên rồi lưu: `Enter` = tên mặc định (session-<ngày giờ>.json), gõ tên = session-<tên>-<ngày giờ>.json, `Ctrl-C` = huỷ. Tên hiện trong ngoặc [] ở picker.')
     call add(l:L, '  • Thoát GVim (nút X hay `:q`) KHÔNG hỏi và KHÔNG tự lưu gì — việc lưu là do anh bấm F3')
+    call add(l:L, '  • (v7.302) TỰ ĐỘNG LƯU SESSION: mỗi khi MỞ THÊM file / tab / split (hoặc ĐÓNG tab / split -> bố cục đổi) thì hẹn giờ `g:session_auto_delay` (mặc định 1200 ms, gộp nhiều event liền nhau thành 1 lần chụp); hết giờ chụp snapshot, SO VỚI LẦN AUTO TRƯỚC — trùng thì BỎ QUA (panel WinList/NERDTree/terminal không vào snapshot nên mở chúng không sinh file rác). Khác thì ghi `~/.gvim_sessions/session-auto-YYYYmmdd-HHMMSS.json` (nhãn `[auto]` trong picker, không in thông báo). Tắt: `let g:session_auto = 0`. Không lưu lúc khởi động: đợi VimEnter xong `g:session_auto_arm_ms` (1500 ms) mới bật. Trong lúc khôi phục session (F2/Enter) auto-save bị chặn. Giới hạn `g:session_max = 20` tính CHUNG auto + tay; khi vượt, file `session-auto-*` CŨ NHẤT bị xoá TRƯỚC để không đè session bạn tự lưu tay (F3).')
     call add(l:L, '  • `:SaveSession [tên]`  Lưu tay, có thể kèm tên')
     call add(l:L, '  • KHÔNG LƯU TERMINAL (v7.238): `s:SnapshotTabLayout()` bỏ mọi cửa sổ `buftype=terminal` (và panel `__TermList__`), session chỉ ghi FILE đang mở; tab nào CHỈ có terminal thì bỏ luôn cả tab. Hàm: `<F3>` -> `s:AskNameAndSave()` -> `s:SaveSession()` -> `s:SessionSnapshot()` -> `s:SnapshotTabLayout()`. (Còn "stack file đã đóng" là ngăn xếp của `Ctrl-W` / khôi phục bằng `Ctrl-Shift-T` -> `ReopenLastClosed()` — khác F3.)')
     call add(l:L, '  • Session lưu trong `~/.gvim_sessions/session-YYYYmmdd-HHMMSS.json` gồm mọi tab + mọi split: đúng thứ tự, hướng chia, bề rộng, chiều cao, cửa sổ active. Mỗi cửa sổ lưu FULL PATH của file (kèm `name` để hiển thị) — WinList không nằm trong bản lưu')
