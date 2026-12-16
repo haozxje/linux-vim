@@ -707,163 +707,85 @@ let g:md_fenced_languages = [...] " ngôn ngữ được tô trong fence
 
 ---
 
-## 16. Cách viết file `.md` — toàn bộ quy tắc (file demo)
+## 16. Cách viết file `.md` — NOTE TEXT THUẦN (2026-12-13)
 
-Đây là **toàn bộ** quy ước viết note. Mọi file `.md` đều theo đúng khuôn này: mỗi cấp thụt thêm **4 space**, bảng viết trong **text fence**, code thật viết trong fence có ghi tên ngôn ngữ.
+Đây là **toàn bộ** quy ước viết note. Từ 2026-12-13 note `.md` là **text thuần**: file vẫn đuôi
+`.md` nhưng **không chứa cú pháp markdown nào** (đọc bằng VS Code, dán sang OneNote, gập được
+trong Vim bằng `foldmethod=indent` + `shiftwidth=4`). Khuôn cũ (heading `##`, bảng `| … |`,
+fence ```` ``` ````, thụt 4 space theo heading) **không dùng nữa**.
 
-### 16.1 Tên file và frontmatter
+Bản đầy đủ để dạy lại cho người/Claude khác + file mẫu + script:
+`C:\Users\nguyenanhhao\claude-workspace\style\plain_md_style.md`,
+`...\style\plain_md_sample.md`, `...\scripts\vault2txt.py` (converter), `...\scripts\plain_md_check.py`.
 
-**Quy tắc đặt tên** — pattern 3 phần, nối bằng dấu `-`:
+### 16.1 Đề mục — đánh số phân cấp
 
-```
-<project_ID>-<IP_name>-<name of note>.md
-```
+- Đánh số `1`, `1.1`, `1.1.1`, `1.1.1.1`; mỗi cấp thêm một đoạn số; **không nhảy cấp**, **không**
+  có đề mục không số; không có mục lục, không có dòng tiêu đề riêng.
+- Thụt lề đề mục cấp n = **`(n − 1) × 4`** space: cấp 1 → 0, cấp 2 → 4, cấp 3 → 8, cấp 4 → 12.
 
-| STT | Phần | Ý nghĩa | Ví dụ |
-|---|---|---|---|
-| 1. | `project_ID` | mã dự án, giữ chữ HOA | RLE1396, RL7129 |
-| 2. | `IP_name` | tên IP, giữ chữ HOA | IPSEC, SPI_SLV |
-| 3. | `name of note` | nội dung, tiếng Anh, nối bằng `_` | bug1_description |
-
-**Dấu cách bị cấm** ở mọi vị trí trong tên file:
-
-| SAI | ĐÚNG |
-|---|---|
-| RLE1396-IPSEC-bug1 description.md | RLE1396-IPSEC-bug1_description.md |
-| RLE1396-IPSEC-giải thích testcase.md | RLE1396-IPSEC-testcase_explain.md |
-
-**Frontmatter là tuỳ chọn.** Dùng khi cần khai báo `tags`, `aliases`, ngày tạo. Note cũ không có frontmatter thì **để nguyên, không thêm**.
-
-````markdown
----
-tags: [IPSEC, testcase]
-created: 2026-11-20
----
-````
-
-### 16.2 Contents và anchor
-
-Contents là **danh sách link anchor**, đặt **ngay sau frontmatter** và **trước dòng kẻ ngang**. Mục lớn bỏ số thứ tự ở chữ hiển thị, mục con giữ số.
-
-| STT | Heading | Anchor |
-|---|---|---|
-| 1. | `## 1. Tôi là ai` | `#1-tôi-là-ai` |
-| 2. | `### 1.1 Tóm tắt nhanh` | `#11-tóm-tắt-nhanh` |
-| 3. | `#### 1.1.1 Chi tiết` | `#111-chi-tiết` |
-
-**Quy tắc sinh anchor**: bỏ dấu chấm cuối số thứ tự, bỏ dấu câu, chuyển chữ thường, đổi dấu cách thành `-`, **giữ nguyên chữ có dấu tiếng Việt**. Dùng Markdown link `[text](#slug)` — **không** dùng wikilink kiểu hai ngoặc vuông.
-
-````markdown
-# Contents
-
-1. [Tên file và frontmatter](#1-tên-file-và-frontmatter)
-    - [1.1 Quy tắc đặt tên](#11-quy-tắc-đặt-tên)
-    - [1.2 Frontmatter](#12-frontmatter)
-````
-
-Mục con thụt **4 space**; nhảy bằng `<C-]>` hoặc double-click lên link.
-
-### 16.3 Thụt đầu dòng
-
-**Công thức**: `heading = (số dấu # − 1) × 4`, `nội dung = heading + 4`, `fence = heading + 8`.
-
-| STT | Cấp | Dấu | Thụt heading | Thụt nội dung |
+| STT | Cấp | Ví dụ | Thụt | Nội dung dưới nó |
 |---|---|---|---|---|
-| 1. | 1 | `#` | 0 space | không dùng |
-| 2. | 2 | `##` | 4 space | 8 space |
-| 3. | 3 | `###` | 8 space | 12 space |
-| 4. | 4 | `####` | 12 space | 16 space |
+| 1. | 1 | `1 Overview` | 0 | 4 |
+| 2. | 2 | `    1.1 Scope` | 4 | 8 |
+| 3. | 3 | `        2.1.1 VLAN tag` | 8 | 12 |
+| 4. | 4 | `            2.1.2.1 Detail` | 12 | 16 |
 
-**Ví dụ lồng bốn cấp** (nội dung cấp 3 thụt 12; heading cấp 4 thụt 16; fence dưới heading cấp 4 thụt 20):
+### 16.2 Nội dung và bullet
 
-````text
-    ### 3.2.1 …            <- heading cấp 4, thụt 16
-        (nội dung 16)      <- nội dung = heading + 4
-            ```text        <- fence = heading + 8 = 20
-````
+- Nội dung dưới một đề mục thụt = thụt đề mục **+ 4**.
+- Không dùng ký hiệu định dạng: không `#`, không `**`, không `*`, không `` ` ``, không `~~`,
+  không `[[…]]`, không `[…](#anchor)`.
+- Tên register/field/bit giữ nguyên như spec (`Header_i`, `L3FE_PP_DOS_ATK_0..8`, `0x88a88100`).
+- Bullet bắt đầu bằng `- ` (gạch + 1 space) ở cột nội dung; bullet lồng thêm **4 space** mỗi cấp.
+- Mục đánh số trong nội dung cũng viết thành bullet `- `. Bullet dài xuống dòng thì dòng sau viết
+  thẳng cột với chữ đầu tiên (cột bullet + 2).
 
-### 16.4 Code block
+### 16.3 Dòng trống
 
-Fence và nội dung code thụt **thêm một cấp** so với nội dung thường: **fence = indent heading + 8**. Nội dung bên trong giữ nguyên **thụt gốc tương đối** (copy code từ editor vào là xong, không phải sửa lề).
-
-````text
-    ### 4.1 Fence và nội dung        <- heading thụt 8
-
-        Đoạn văn mô tả               <- nội dung thụt 12
-
-            ```systemverilog         <- fence thụt 16 (= 8 + 8)
-            constraint EIGHTBYTE_CMD {
-                (type3 == 0) -> src_dat_addr_base%8 == 0;
-            }
-            ```
-````
-
-| STT | Dòng | Indent | Giải thích |
-|---|---|---|---|
-| 1. | `### 4.1 …` | 8 | heading cấp 3 |
-| 2. | Đoạn văn mô tả | 12 | heading + 4 |
-| 3. | dòng fence `systemverilog` | 16 | fence = 8 + 8 |
-| 4. | `constraint … {` | 16 | code gốc 0 → 16 + 0 |
-| 5. | `(type3 == 0) …` | 20 | code gốc 4 → 16 + 4 |
-
-### 16.5 Bảng
-
-**a) Bảng trong code block** (kiểu dùng thường xuyên): mỗi hàng nội dung nằm trên **đúng một dòng** (không wrap), cột đầu là **STT** (`1.`, `2.`, `3.`), cột tự nới theo nội dung dài nhất, dòng phân cách chỉ gồm `-`:
-
-````text
-STT  Nội dung              Hệ quả
----  --------------------  ------------------------------
-1.   Một hàng một dòng     đọc tốt trong gvim
-2.   Có cột STT            dễ đối chiếu khi trao đổi
-3.   Cột tự nới            không bao giờ wrap trong ô
-````
-
-**b) Bảng Markdown (`| … |`)** — quy tắc khác: mọi hàng **cùng độ dài**, dấu `|` **thẳng cột**, toàn bộ bảng **đi liền mạch** (không chèn dòng trống giữa các hàng).
-
-````text
-| STT | Tiêu chí | Kết quả |
-| --- | -------- | ------- |
-| 1.  | Độ dài hàng bằng nhau | OK |
-| 2.  | Dấu sổ thẳng cột | OK |
-````
-
-**c) Đo độ rộng tiếng Việt và chữ Hán** — tiếng Việt ở dạng **NFC** nên `len()` cho kết quả đúng, nhưng **chữ Hán rộng 2 cột** trong gvim nên dùng `len()` để pad sẽ làm lệch cột. Phải đo **độ rộng hiển thị**:
-
-````python
-import unicodedata
-
-def w(s):
-    return sum(2 if unicodedata.east_asian_width(c) in ('W', 'F') else 1 for c in s)
-````
-
-### 16.6 Dòng trống
-
-**Quy tắc**: sau mỗi dòng nội dung thêm **đúng một** dòng trống — không phân biệt khối, không phân biệt heading hay bảng. **Dòng cuối file không có dòng trống.**
-
-| STT | Vị trí | Dòng trống sau? |
+| STT | Vị trí | Dòng trống? |
 |---|---|---|
-| 1. | Dòng cuối file | KHÔNG |
-| 2. | Ngay sau frontmatter | Có 1 |
-| 3. | Trong code block | KHÔNG, giữ nguyên |
-| 4. | Trong bảng Markdown | KHÔNG, giữ nguyên |
-| 5. | Trong khối Contents | chỉ sau mục lớn `1.`, `2.` |
+| 1. | Trước mỗi đề mục | Có 1 |
+| 2. | Trước và sau mỗi bảng, mỗi khối code | Có 1 |
+| 3. | Giữa các dòng nội dung / bullet liền nhau | **KHÔNG** |
+| 4. | Đầu file, cuối file | **KHÔNG** |
+| 5. | Hai dòng trống liền nhau | **KHÔNG** |
 
-### 16.7 Checklist trước khi báo xong
+### 16.4 Bảng
 
-| STT | Bước | Lệnh hoặc cách kiểm |
+- Văn bản thuần, các cột canh bằng khoảng trắng; ô nối nhau bằng `space | space`.
+- Cột đầu là **STT** ghi `1.`, `2.`; dưới dòng tiêu đề là dòng kẻ bằng `-`, nối bằng `-+-`.
+- Cả bảng thụt đúng cột nội dung; cột canh theo **display width** (chữ Hán rộng 2 cột).
+
+````text
+STT | Field  | Size | Note
+----+--------+------+--------------------------------
+1.  | DMAC   | 6 B  | destination MAC address
+2.  | SMAC   | 6 B  | source MAC address
+````
+
+### 16.5 Code
+
+- **Không** dùng hàng rào ```` ``` ```` / `~~~`: code chỉ là các dòng thụt đúng cột nội dung, giữ
+  thụt tương đối gốc; trước và sau khối có một dòng trống.
+
+### 16.6 Link và ảnh
+
+- Link ngoài viết `chữ (url)`; ảnh viết một dòng riêng: `[image: tên_ảnh.png]`; không dùng link
+  anchor nội bộ hay wikilink.
+
+### 16.7 Canvas → outline
+
+- Nhóm canvas thành đề mục `1`, `1.1`, `1.1.1` theo cấp lồng nhau, thụt `độ sâu × 4`.
+- Mỗi text node là một bullet `- `; dòng tiếp theo thụt 2 space; node file/ảnh:
+  `- [file] đường_dẫn`.
+
+### 16.8 Checklist trước khi báo xong
+
+| STT | Việc kiểm | Cách kiểm |
 |---|---|---|
-| 1. | Chạy script indent | phải đạt `loi: 0` |
-| 2. | Kiểm Contents khớp body | số mục con hai bên bằng nhau |
-| 3. | Kiểm cột STT | mọi bảng có separator phải có STT |
-| 4. | Kiểm cột thẳng hàng | đo bằng display width |
-| 5. | Kiểm wikilink | không trỏ tới file không tồn tại |
-| 6. | So nội dung với bản trước | không được mất từ nào |
-
-**Lỗi hay mắc**:
-
-| STT | Lỗi | Cách tránh |
-|---|---|---|
-| 1. | Fence ghi đè mất | khi sửa bảng, kiểm lại dòng fence đóng |
-| 2. | Gộp hàng gây thành hàng mới | không tự động hoá bảng có ô gãy |
-| 3. | Bảng dùng `\|` với separator ngắn | dùng dấu cách trong fence thay thế |
-| 4. | Báo xong khi chưa kiểm STT | chạy đủ sáu bước ở mục 7.1 |
+| 1. | Không còn ký hiệu markdown (`#`, `**`, backtick, `|` đầu dòng) | `python plain_md_check.py <file>` |
+| 2. | Đề mục có số, thụt `(cấp − 1) × 4`, không nhảy cấp | như trên |
+| 3. | Một dòng trống trước đề mục, quanh bảng/code; không trống kép, không trống cuối file | như trên |
+| 4. | Bảng thẳng cột, cột đầu STT có dấu chấm | nhìn cột `|` |
+| 5. | Gập được trong Vim | `foldmethod=indent`, `shiftwidth=4` |
