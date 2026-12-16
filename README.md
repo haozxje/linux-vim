@@ -553,6 +553,7 @@ Không nhảy được thì đứng trong panel chạy `:WinListDiag` — in ra 
 - Chỉ dùng **syntax tô màu** + fold + nowrap. Toàn bộ formatter của plugin **đã tắt** (`g:md_ftplugin_enable = 0`); muốn bật lại thì đặt biến đó = 1.
 - Màu: `` `code` `` xanh lá, `` `path/có/slash` `` xanh biển, dấu fence (3 backtick) **cam**, dòng `| --- |` (và dòng `---  ---  ----` của bảng viết tay) xanh biển.
 - Trong fence có ghi ngôn ngữ (```` ```systemverilog ````, ```` ```verilog ````, ```` ```c ````…) thì nội dung được tô theo ngôn ngữ đó (`g:md_fenced_languages`).
+- **Hai chế độ theo dòng đầu file** (v7.301, 2026-12-15): dòng 1 là `0 Contents` → **note text thuần** (khuôn §16): đề mục số+space thụt `(cấp−1)×4` (số vàng `mdHeaderNum`, chữ theo cấp `mdHeader`…`mdHeader6`), vùng `0 Contents` (`mdContents`/`mdTocNum`/`mdTocBullet`), bullet `- ` thụt 4–7 / 8–11 / ≥12 (đỏ / vàng / cyan), bảng text ` | ` (dấu `|` xám `mdTableBorder`, dòng kẻ `-+-` xanh biển `mdTableHead`), `[image: …]` (`mdImg`), link `(http…)` (`mdLinkUrl`), dòng `---` (`mdSeparator`); code thụt sâu chỉ chữ trắng thường (khuôn này không có fence nên không include ngôn ngữ). Note markdown cũ (dòng đầu `# Contents` / front-matter) vẫn tô y như các gạch đầu dòng trên. Ép chế độ: `let g:md_plain_text = 0` hoặc `1`.
 - **Theo link nội bộ**: đặt con trỏ lên `[chữ](#anchor)` rồi `<C-]>` hoặc **double-click** → nhảy tới tiêu đề khớp slug; nhảy xong tự về Normal mode.
 - Các lệnh format **chỉ có khi bật ftplugin** (`let g:md_ftplugin_enable = 1`): `:MdFormat` (format cả file: căn bảng, sửa tiêu đề, đệm space trong fence…), `:MdFormatTable`, `:MdAutoFormat`. Mặc định chúng **không tồn tại**.
 - `.md` mở ra là **nowrap** (mọi file khác cũng nowrap; `<M-z>` để bật lại).
@@ -689,7 +690,7 @@ let g:md_fenced_languages = [...] " ngôn ngữ được tô trong fence
 .gvimrc                phần GVim-only (disable phím nguy hiểm, dd/dm)
 .vim/plugin/           NERDTree, indentLine, sleuth, bookmark, verilog_systemverilog…
 .vim/colors/haoz.vim   colorscheme
-.vim/syntax/md.vim     syntax markdown (bản riêng, sửa từ hughbien/md-vim)
+.vim/syntax/md.vim     syntax markdown + note text thuần (2 chế độ theo dòng đầu, v7.301)
 .vim/ftplugin/md.vim   ftplugin markdown (mặc định TẮT — xem mục 8)
 .vim/fonts.b64         JetBrains Mono **NL** (base64, 4 nét, không ligature)
 .vim/fonts/*.ttf       JetBrains Mono NL (bản nhị phân, nếu có)
