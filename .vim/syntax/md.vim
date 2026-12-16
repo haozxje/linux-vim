@@ -187,7 +187,56 @@ endif
 syn sync minlines=120
 syn sync maxlines=360
 
-" ── FENCE ``` ──────────────────────────────────────────────────────────────
+else
+" ══════════════════════════════════════════════════════════════════════════
+"  CHẾ ĐỘ NOTE TEXT THUẦN (khuôn 2026-12-15 — README vim §16)
+" ══════════════════════════════════════════════════════════════════════════
+" Không còn cú pháp markdown: không #, **, backtick, bảng '|' đầu dòng —
+" NGOẠI LỆ DUY NHẤT (v7.304): khối code ``` … ``` (chỉ cho code, xem dưới).
+"   • Đề mục   : số + space, thụt ĐÚNG (cấp-1)*4 — cấp = số đoạn số.
+"                1 Overview (cột 0) / 4 sp: 1.1 … / 8 sp: 1.1.1 … / 12 sp …
+"                Số đề mục tô vàng (mdHeaderNum), chữ tô màu cấp như cũ.
+"   • 0 Contents: dòng "0 Contents" -> mdContents; bullet "- số tên" dùng chung
+"                luật bullet theo độ thụt (đỏ/vàng/cyan), phần số tô vàng
+"                (mdTocNum). (v7.303: BỎ region mdToc — mọi luật đều 1 DÒNG.)
+"   • Bullet "- " trong nội dung: thụt 4-7 / 8-11 / >=12 -> đỏ / vàng / cyan.
+"   • Bảng text : dòng có " | " -> dấu | xám (mdTableBorder); dòng kẻ "-+-"
+"                -> mdTableHead (xanh biển, đậm).
+"   • Ảnh "[image: tên]" -> mdImg; link "(http…)" -> mdLinkUrl.
+"   • Dòng "---" -> mdSeparator.
+"   • Code = khối ``` … ``` (v7.304): dòng mở ``` + tên ngôn ngữ (tuỳ chọn:
+"     ```systemverilog, ```text…), dòng đóng ```, thụt cột nội dung. Dòng fence
+"     CAM (mdFence); trong khối chữ trắng, CÓ tên ngôn ngữ thì tô theo cluster
+"     của ngôn ngữ đó (g:md_fenced_languages — dùng chung với chế độ markdown,
+"     xem khối FENCE bên dưới). Code không rào (dòng thụt sâu) vẫn hợp lệ:
+"     chữ trắng thường.
+" Thứ tự khai báo: cùng vị trí bắt đầu thì nhóm khai báo SAU thắng -> bảng
+" (dòng "1.  | …" không đụng đề mục) và đề mục khai báo sau mdTableRow.
+syn match mdContents   /^0 Contents\s*$/
+syn match mdTocNum     /\%(- \)\@<=\d\+\%(\.\d\+\)*\ze\s/
+syn match mdTableRow   /^\s*\S.*\s|\s.*$/ contains=mdTableBorder
+syn match mdTableBorder /\s\zs|\ze\s/ contained
+syn match mdTableHead  /^\s*-\+\(+-\+\)\+\s*$/
+syn match mdHeader     /^[1-9]\d*\s\+\S.*$/                     contains=mdHeaderNum
+syn match mdHeader2    /^ \{4}\d\+\%(\.\d\+\)\{1}\s\+\S.*$/     contains=mdHeaderNum
+syn match mdHeader3    /^ \{8}\d\+\%(\.\d\+\)\{2}\s\+\S.*$/     contains=mdHeaderNum
+syn match mdHeader4    /^ \{12}\d\+\%(\.\d\+\)\{3}\s\+\S.*$/    contains=mdHeaderNum
+syn match mdHeader5    /^ \{16}\d\+\%(\.\d\+\)\{4}\s\+\S.*$/    contains=mdHeaderNum
+syn match mdHeader6    /^ \{20}\d\+\%(\.\d\+\)\{5}\s\+\S.*$/    contains=mdHeaderNum
+syn match mdHeaderNum  /^\s*\zs\d\+\%(\.\d\+\)*\ze\s/ contained
+syn match mdListItem  /^\s\{4,7}-\ze\s/
+syn match mdListItem2 /^\s\{8,11}-\ze\s/
+syn match mdListItem3 /^\s\{12,}-\ze\s/
+syn match mdImg       /\[image: [^\]]\+\]/
+syn match mdLinkUrl   /([a-zA-Z][a-zA-Z0-9+.\-]*:\/\/[^)]\+)/
+syn match mdSeparator /^\s*---\+\s*$/
+" HIỆU NĂNG (v7.303): các luật text thuần đều 1 DÒNG; riêng khối code ``` là
+" region nhiều dòng. Sync được chọn SAU khối FENCE bên dưới: buffer KHÔNG có
+" fence -> minlines=1 (chỉ parse từ 1 dòng trước vị trí vẽ, nhanh); CÓ fence
+" -> minlines=120 maxlines=360 như markdown.
+endif
+
+" ══ FENCE ``` (DÙNG CHO CẢ HAI CHẾ ĐỘ) ═══════════════════════════════════
 " Dấu ``` + tên ngôn ngữ trên dòng đó -> CAM (matchgroup=mdFence), KHÔNG nền.
 " NỀN XÁM của khối KHÔNG làm bằng syntax nữa — xem ftplugin/md.vim
 " (s:FenceBgApply dùng matchaddpos).  LÝ DO: 'syn keyword' đứng đầu dòng LUÔN
@@ -234,51 +283,19 @@ if main_syntax ==# "md"
   unlet! s:done_include
 endif
 
-else
-" ══════════════════════════════════════════════════════════════════════════
-"  CHẾ ĐỘ NOTE TEXT THUẦN (khuôn 2026-12-15 — README vim §16)
-" ══════════════════════════════════════════════════════════════════════════
-" Không còn cú pháp markdown: không #, **, backtick, fence, bảng '|' đầu dòng.
-"   • Đề mục   : số + space, thụt ĐÚNG (cấp-1)*4 — cấp = số đoạn số.
-"                1 Overview (cột 0) / 4 sp: 1.1 … / 8 sp: 1.1.1 … / 12 sp …
-"                Số đề mục tô vàng (mdHeaderNum), chữ tô màu cấp như cũ.
-"   • 0 Contents: dòng "0 Contents" -> mdContents; bullet "- số tên" dùng chung
-"                luật bullet theo độ thụt (đỏ/vàng/cyan), phần số tô vàng
-"                (mdTocNum). (v7.303: BỎ region mdToc — mọi luật đều 1 DÒNG.)
-"   • Bullet "- " trong nội dung: thụt 4-7 / 8-11 / >=12 -> đỏ / vàng / cyan.
-"   • Bảng text : dòng có " | " -> dấu | xám (mdTableBorder); dòng kẻ "-+-"
-"                -> mdTableHead (xanh biển, đậm).
-"   • Ảnh "[image: tên]" -> mdImg; link "(http…)" -> mdLinkUrl.
-"   • Dòng "---" -> mdSeparator.
-"   • Code = dòng thụt sâu hơn: chữ trắng thường — khuôn text thuần không có
-"     fence nên không tô theo ngôn ngữ.
-" Thứ tự khai báo: cùng vị trí bắt đầu thì nhóm khai báo SAU thắng -> bảng
-" (dòng "1.  | …" không đụng đề mục) và đề mục khai báo sau mdTableRow.
-syn match mdContents   /^0 Contents\s*$/
-syn match mdTocNum     /\%(- \)\@<=\d\+\%(\.\d\+\)*\ze\s/
-syn match mdTableRow   /^\s*\S.*\s|\s.*$/ contains=mdTableBorder
-syn match mdTableBorder /\s\zs|\ze\s/ contained
-syn match mdTableHead  /^\s*-\+\(+-\+\)\+\s*$/
-syn match mdHeader     /^[1-9]\d*\s\+\S.*$/                     contains=mdHeaderNum
-syn match mdHeader2    /^ \{4}\d\+\%(\.\d\+\)\{1}\s\+\S.*$/     contains=mdHeaderNum
-syn match mdHeader3    /^ \{8}\d\+\%(\.\d\+\)\{2}\s\+\S.*$/     contains=mdHeaderNum
-syn match mdHeader4    /^ \{12}\d\+\%(\.\d\+\)\{3}\s\+\S.*$/    contains=mdHeaderNum
-syn match mdHeader5    /^ \{16}\d\+\%(\.\d\+\)\{4}\s\+\S.*$/    contains=mdHeaderNum
-syn match mdHeader6    /^ \{20}\d\+\%(\.\d\+\)\{5}\s\+\S.*$/    contains=mdHeaderNum
-syn match mdHeaderNum  /^\s*\zs\d\+\%(\.\d\+\)*\ze\s/ contained
-syn match mdListItem  /^\s\{4,7}-\ze\s/
-syn match mdListItem2 /^\s\{8,11}-\ze\s/
-syn match mdListItem3 /^\s\{12,}-\ze\s/
-syn match mdImg       /\[image: [^\]]\+\]/
-syn match mdLinkUrl   /([a-zA-Z][a-zA-Z0-9+.\-]*:\/\/[^)]\+)/
-syn match mdSeparator /^\s*---\+\s*$/
-" (v7.303) HIỆU NĂNG: chế độ text thuần KHÔNG còn region/item nhiều dòng ->
-" không cần quét ngược 120 dòng mỗi lần vẽ lại màn hình (đo trên file 35k dòng:
-" ~6ms -> ~2ms mỗi màn hình ở Vim 9.1; Vim 8.0 trên VM chênh còn lớn hơn).
-" minlines=1: Vim chỉ parse từ 1 dòng trước vị trí vẽ — đủ và đúng vì mọi
-" luật đều bắt đầu/kết thúc trong cùng một dòng.
-syn sync minlines=1
-syn sync maxlines=10
+if s:plain
+  " (v7.304) Sync cho chế độ text thuần: CÓ khối ``` trong buffer -> cần quét
+  " ngược đủ xa (như markdown 120/360) để biết một dòng có nằm trong code block
+  " hay không; KHÔNG có ``` -> minlines=1 như v7.303 cho file lớn chạy nhanh.
+  " search() literal chạy trong C, đo trên file 35k dòng ~12ms, chỉ 1 lần lúc
+  " nạp syntax cho buffer (không phải mỗi lần vẽ lại).
+  if search('```', 'nw') > 0
+    syn sync minlines=120
+    syn sync maxlines=360
+  else
+    syn sync minlines=1
+    syn sync maxlines=10
+  endif
 endif
 
 " Nền khối ``` do CHÍNH region mdPreCode phủ (xem khối FENCE ở trên).  KHÔNG
