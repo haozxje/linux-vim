@@ -1,6 +1,6 @@
 " ╔══════════════════════════════════════════════════════════════════════════╗
 " ║  Author   : haozxje                                                      ║
-" ║  Version  : 7.302                                                        ║
+" ║  Version  : 7.303                                                        ║
 " ║  Modified : 2026-12-15                                                   ║
 " ║  Desc     : Personal GVIM configuration — themes, keymaps, WinList       ║
 " ║             (always-on) + on-demand NERDTree, statusline with            ║
@@ -98,7 +98,10 @@ set expandtab
 set autoindent
 let g:sleuth_automatic = 0
 let g:haoz_autoindent = get(g:, 'haoz_autoindent', 1)
-let g:haoz_autoindent_maxlines = get(g:, 'haoz_autoindent_maxlines', 5000)
+let g:haoz_autoindent_maxlines = get(g:, 'haoz_autoindent_maxlines', 1000)
+" (v7.303) mặc định 5000 -> 1000: quét trải đều cả file (stride) nên 1000 mẫu
+" vẫn phủ toàn file mà nhanh gấp ~5 lần khi mở file lớn (5000 dòng tốn ~70-110ms
+" Vimscript trên máy nhanh, gấp nhiều lần trên VM).
 " Ép CỨNG một kiểu cho mọi buffer, đè cả .editorconfig: '4sp', '2sp', '4tb'…
 " Mặc định '' = KHÔNG ép, vẫn auto-detect (nhưng thiên về space, xem dưới).
 let g:haoz_indent_force = get(g:, 'haoz_indent_force', '')
@@ -459,7 +462,14 @@ augroup END
 
 function! s:HaozIndentLineRefresh() abort
     if exists(':IndentLinesReset') == 2
-        silent! IndentLinesReset
+        " (v7.303) chỉ dựng lại match khi cửa sổ CHƯA có vạch hoặc shiftwidth đổi;
+        " trước đây BufWinEnter (đổi tab/cửa sổ) lần nào cũng xoá + thêm lại
+        " ~20 match -> nháy + phí trên file lớn.
+        if empty(get(w:, 'indentLine_indentLineId', []))
+            \ || get(b:, 'haoz_il_sw', -1) != &l:shiftwidth
+            silent! IndentLinesReset
+        endif
+        let b:haoz_il_sw = &l:shiftwidth
     endif
     if &filetype ==# 'md' || &filetype ==# 'markdown'
         setlocal conceallevel=2 concealcursor=nvic
@@ -721,6 +731,15 @@ function! s:MdBufferDefaults() abort
     let b:haoz_md_defaults = 1
     setlocal nowrap
     setlocal shiftwidth=4
+    " (v7.303) HIỆU NĂNG: md bị HaozAutoIndent bỏ qua nên trước đây statusline
+    " gọi StatusIndent() -> DetectIndentInfo() quét lại ~5000 dòng SAU MỖI LẦN
+    " SỬA (changedtick đổi) — đo được ~110ms/lần trên file 35k dòng (máy nhanh),
+    " còn trên VM thì lâu hơn nhiều: đây là nguyên nhân lag khi gõ/sửa note lớn.
+    " md đã GHIM shiftwidth=4 (HaozMdFoldSetup) -> điền sẵn để StatusIndent()
+    " dùng nhánh cache nhanh, không bao giờ quét lại.
+    let b:haoz_indent_unit  = 4
+    let b:haoz_indent_tabs  = 0
+    let b:haoz_indent_mixed = 0
 endfunction
 
 " CHỈ đặt mặc định LẦN ĐẦU buffer được nạp. Trước đây dòng này chạy ở mọi
@@ -1360,7 +1379,7 @@ augroup autosave
                 \ 'TabLeave', 'BufWinLeave', 'FocusLost', 'VimLeavePre',
                 \ 'CursorHold', 'CursorHoldI']
         if exists('##' . s:ev)
-            execute "autocmd " . s:ev . " * call s:AutoSaveNow(expand('<abuf>'))"
+            execute "autocmd " . s:ev . " * call s:AutoSaveNow(expand('<abuf>'), '" . s:ev . "')"
         endif
     endfor
     unlet! s:ev
@@ -1368,6 +1387,15 @@ augroup END
 
 let s:autosave_timer = -1
 let s:autosave_buf   = -1
+" (v7.303) HIỆU NĂNG FILE LỚN: buffer lớn (>= g:autosave_big_bytes byte, hoặc
+" >= g:autosave_big_lines dòng) KHÔNG ghi đồng bộ ngay khi Esc/rời buffer/
+" CursorHold nữa (ghi 3-4MB qua NFS làm treo hẳn sau mỗi Esc) -> hẹn giờ
+" g:autosave_big_delay ms rồi mới ghi; TextChanged / :w / VimLeavePre vẫn ghi
+" như cũ. Đặt g:autosave_big_bytes = 0 (và big_lines = 0) để về hành vi cũ.
+let g:autosave_big_bytes = get(g:, 'autosave_big_bytes', 1048576)
+let g:autosave_big_lines = get(g:, 'autosave_big_lines', 5000)
+let g:autosave_big_delay = get(g:, 'autosave_big_delay', 1500)
+let s:autosave_big_timers = {}
 
 function! s:AutoSaveEnabled() abort
     return get(g:, 'autosave_enable', 1)
@@ -1433,7 +1461,67 @@ function! s:AutoSaveWrite(nr) abort
     endtry
 endfunction
 
+function! s:AutoSaveIsBig(nr) abort
+    let l:bigbytes = get(g:, 'autosave_big_bytes', 1048576)
+    let l:biglines = get(g:, 'autosave_big_lines', 5000)
+    if l:bigbytes <= 0 && l:biglines <= 0
+        return 0
+    endif
+    if l:biglines > 0 && a:nr == bufnr('%') && line('$') > l:biglines
+        return 1
+    endif
+    if l:bigbytes <= 0
+        return 0
+    endif
+    let l:name = bufname(a:nr)
+    if l:name ==# ''
+        return 0
+    endif
+    let l:sz = getfsize(fnamemodify(l:name, ':p'))
+    return l:sz >= l:bigbytes
+endfunction
+
+function! s:AutoSaveBigDefer(nr) abort
+    if !s:AutoSaveEnabled() || !s:AutoSaveWritable(a:nr)
+        return
+    endif
+    if has_key(s:autosave_big_timers, a:nr)
+        return
+    endif
+    let s:autosave_big_timers[a:nr] = timer_start(get(g:, 'autosave_big_delay', 1500),
+        \ {-> s:AutoSaveBigFire(a:nr)})
+endfunction
+
+function! s:AutoSaveBigFire(nr) abort
+    if has_key(s:autosave_big_timers, a:nr)
+        call remove(s:autosave_big_timers, a:nr)
+    endif
+    if !s:AutoSaveEnabled() || !s:AutoSaveWritable(a:nr)
+        return
+    endif
+    call s:AutoSaveWrite(a:nr)
+endfunction
+
 function! s:AutoSaveNow(...) abort
+    let l:ev = a:0 > 1 ? a:2 : ''
+    let l:nr = a:0 ? s:AutoSaveBufNr(a:1) : bufnr('%')
+
+    " VimLeavePre: ghi nốt mọi buffer lớn đang chờ timer trước khi thoát.
+    if l:ev ==# 'VimLeavePre'
+        for l:bn in keys(s:autosave_big_timers)
+            let l:tid = remove(s:autosave_big_timers, l:bn)
+            silent! call timer_stop(l:tid)
+            if s:AutoSaveEnabled() && s:AutoSaveWritable(str2nr(l:bn))
+                call s:AutoSaveWrite(str2nr(l:bn))
+            endif
+        endfor
+    elseif index(['InsertLeavePre', 'InsertLeave', 'BufLeave', 'WinLeave',
+        \ 'TabLeave', 'BufWinLeave', 'FocusLost', 'CursorHold', 'CursorHoldI'], l:ev) >= 0
+        \ && s:AutoSaveIsBig(l:nr)
+        call s:AutoSaveBigDefer(l:nr)
+        return
+    endif
+
     if s:autosave_timer != -1
         call timer_stop(s:autosave_timer)
         let s:autosave_timer = -1
@@ -1441,7 +1529,6 @@ function! s:AutoSaveNow(...) abort
     if !s:AutoSaveEnabled()
         return
     endif
-    let l:nr = a:0 ? s:AutoSaveBufNr(a:1) : bufnr('%')
     if !s:AutoSaveWritable(l:nr)
         return
     endif
@@ -1459,7 +1546,10 @@ function! s:AutoSaveSchedule() abort
     if s:autosave_timer != -1
         call timer_stop(s:autosave_timer)
     endif
-    let s:autosave_timer = timer_start(get(g:, 'autosave_delay', 1000),
+    let l:delay = s:AutoSaveIsBig(bufnr('%'))
+        \ ? get(g:, 'autosave_big_delay', 1500)
+        \ : get(g:, 'autosave_delay', 1000)
+    let s:autosave_timer = timer_start(l:delay,
         \ {-> s:AutoSaveNow(s:autosave_buf)})
 endfunction
 
@@ -5929,7 +6019,7 @@ function! s:VimrcManualContent() abort
     call add(l:L, '  • Bố cục (v7.236): khối `[<dòng>:<tổng>-thụt-syntax-version]` đứng TRƯỚC tên file — `[12:431-4sp-vim-V7.236] ~/.vimrc` — đồng bộ với `[winlist] Tabs …` và `【termlist】 …`; số đầu = dòng hiện tại / tổng số dòng (KHÔNG còn ghi `CL`/`TL`, v7.229)')
     call add(l:L, '  • Thứ tự BỐN mục trong MỘT cặp ngoặc, cách nhau bằng dấu `-` (v7.229): `[12:431-4sp-systemverilog-V7.54]` — trước đây là 4 khối rời sát nhau `[CL12:TL431][4sp][systemverilog][V7.54]`')
     call add(l:L, '  • Mục 2 `<indent>` — dò từ NỘI DUNG buffer: `4sp` = thụt 4 cột bằng dấu cách, `8tb` = thụt bằng TAB, `mix` = trộn cả hai (mỗi loại >= 10% số dòng có thụt). Khuôn: `<cỡ><tb|sp>`')
-    call add(l:L, '  • AUTO-DETECT INDENT (kiểu VSCode): mở file là quét tối đa 400 dòng MỘT LẦN, tự đặt `expandtab`/`noexpandtab` + `tabstop`/ `shiftwidth`/`softtabstop` theo file.  Bỏ qua file md và file không tên.  Tắt: `let g:haoz_autoindent = 0`; đổi số dòng quét: `let g:haoz_autoindent_maxlines = 800`.  Không chạy lại khi gõ.')
+    call add(l:L, '  • AUTO-DETECT INDENT (kiểu VSCode): mở file là quét tối đa `g:haoz_autoindent_maxlines` dòng MỘT LẦN (v7.303: mặc định 1000, trước là 5000 — quét trải đều cả file bằng stride nên 1000 mẫu vẫn phủ toàn file mà nhanh gấp ~5 lần), tự đặt `expandtab`/`noexpandtab` + `tabstop`/ `shiftwidth`/`softtabstop` theo file.  Bỏ qua file md và file không tên (md: `s:MdBufferDefaults()` điền sẵn `b:haoz_indent_unit=4` từ v7.303 -> statusline không phải quét 5000 dòng sau mỗi lần sửa).  Tắt: `let g:haoz_autoindent = 0`; đổi số dòng quét: `let g:haoz_autoindent_maxlines = 800`.  Không chạy lại khi gõ.')
     call add(l:L, '  • (v7.219) THỨ TỰ ƯU TIÊN: (1) **`.editorconfig`** — tìm ngược lên từ thư mục file tới `/`, ghép các section khớp tên file (section sau đè section trước), đọc `indent_style` / `indent_size` / `tab_width`; có file này thì nó THẮNG tất cả. (2) **Auto-detect THIÊN VỀ SPACE**: TAB chỉ được chọn khi số dòng thụt TAB >= 2 lần số dòng thụt space (`g:haoz_indent_tab_ratio`, đặt 1 = đa số đơn thuần); file 50/50 hay 70/30 TAB đều ra space. Bề rộng = DELTA hay gặp nhất khi quét TRẢI ĐỀU CẢ FILE (tối đa `g:haoz_autoindent_maxlines` = 5000 dòng), không có delta thì lấy GCD; file TRỘN vẫn áp theo đa số + dấu `*` (`[2sp*]`). (3) File KHÔNG có dòng nào thụt -> dùng `g:haoz_indent_default` = `''4sp''` (thói quen của bạn). Ép cứng mọi file: `let g:haoz_indent_force = ''4sp''` (mặc định rỗng = không ép). Ép tay 1 buffer: `:IndentSet 4sp` (không gõ gì cũng = 4sp) / `:IndentSet 2sp` / `:IndentSet 4tb`. Chẩn đoán: `:HaozIndent` in số dòng TAB/space, quyết định, `.editorconfig` đọc được và option buffer.')
     call add(l:L, '  • Mục 3 `<filetype>` — filetype/syntax của buffer; buffer RỖNG (chưa có nội dung) hiện `none`, kể cả khi filetype chỉ là `log` do autocmd đặt mặc định.')
     call add(l:L, '  • Mục 4 `Vx` — VERSION của chính file .vimrc này, đọc từ header (`Version  : X.Y`) lúc khởi động -> bump header là statusline tự đổi, không phải sửa thêm chỗ nào. (`g:haoz_vimrc_version`; không đọc được file -> `V?`)')
@@ -5967,7 +6057,7 @@ function! s:VimrcManualContent() abort
     call add(l:L, '')
 
     call add(l:L, '▶ AUTO-SAVE & AUTO-FEATURES')
-    call add(l:L, '  • Buffer auto-saves (if writable): TextChanged HOÃN 1000ms (`g:autosave_delay`, sửa tiếp thì timer reset); InsertLeavePre, InsertLeave, BufLeave, WinLeave, TabLeave, BufWinLeave, FocusLost, VimLeavePre, CursorHold(I) ghi NGAY buffer VỪA rời. Danh sách event được đăng ký bằng vòng lặp + `exists(''##Event'')` -> Vim cũ thiếu `InsertLeavePre` (chỉ có từ Vim 8.2) KHÔNG còn báo `E216` và KHÔNG cắt phần còn lại của file .vimrc. -> Nhấn Esc là file trên đĩa đã đổi NGAY, không chờ 1 giây.')
+    call add(l:L, '  • Buffer auto-saves (if writable): TextChanged HOÃN 1000ms (`g:autosave_delay`, sửa tiếp thì timer reset); InsertLeavePre, InsertLeave, BufLeave, WinLeave, TabLeave, BufWinLeave, FocusLost, VimLeavePre, CursorHold(I) ghi NGAY buffer VỪA rời. Danh sách event được đăng ký bằng vòng lặp + `exists(''##Event'')` -> Vim cũ thiếu `InsertLeavePre` (chỉ có từ Vim 8.2) KHÔNG còn báo `E216` và KHÔNG cắt phần còn lại của file .vimrc. -> Nhấn Esc là file trên đĩa đã đổi NGAY, không chờ 1 giây. (v7.303) FILE LỚN (>= `g:autosave_big_bytes` mặc định 1MB, hoặc >= `g:autosave_big_lines` mặc định 5000 dòng): các event rời/InsertLeave/CursorHold chỉ HẸN giờ `g:autosave_big_delay` (1500ms) mới ghi (`s:AutoSaveBigDefer()` — mỗi buffer 1 timer riêng trong `s:autosave_big_timers`) để Esc không bị treo vì ghi file 3-4MB qua NFS; TextChanged timer và `:w` vẫn ghi như cũ; `VimLeavePre` ghi NỐT mọi buffer lớn đang chờ trước khi thoát. Về hành vi cũ: `let g:autosave_big_bytes = 0` + `let g:autosave_big_lines = 0`.')
     call add(l:L, '  • DIFF/GDIFF: mỗi sự kiện rời cửa sổ/tab đều ghi buffer đang sửa (`<abuf>` được truyền vào), và timer còn fallback: nếu buffer đó không còn là buffer hiện tại thì `s:AutoSaveWrite()` tự nhảy sang cửa sổ/tab đang hiện nó (`noautocmd`), ghi, rồi quay lại chỗ cũ -> không cần focus tab đã sửa mới chịu ghi.')
     call add(l:L, '  • Đang gõ trong Insert CHƯA ghi (không có TextChangedI) -> thoát Insert là ghi. Điều kiện: `&modified`, không readonly, modifiable, buftype rỗng, có tên file (WinList/NERDTree/help không bị ghi). Tắt hẳn: `let g:autosave_enable = 0`')
     call add(l:L, '  • Unset filetype auto-defaults to "log" on read')
@@ -5975,6 +6065,7 @@ function! s:VimrcManualContent() abort
     call add(l:L, '  • FTPPLUGIN md ĐÃ TẮT: đầu file `~/.vim/ftplugin/md.vim` có công tắc `g:md_ftplugin_enable` (mặc định 0 -> `finish` ngay). Buffer .md CHỈ còn syntax tô màu + fold/nowrap của vimrc. Bật lại toàn bộ tính năng md: `let g:md_ftplugin_enable = 1`. → plugin `hughbien/md-vim`; bản riêng của haozxje CHỈ 2 file: `~/.vim/syntax/md.vim` + `~/.vim/ftplugin/md.vim` (repo KHÔNG có autoload/ — md#setup nằm ngay trong ftplugin). Ngôn ngữ trong fence: `g:md_fenced_languages` (sv, v, c, …) Bản riêng: chữ thường TRẮNG; **đậm**/*nghiêng* đổi sang REGION nên tô được cả khi xuống dòng; dòng thụt 4 space VẪN có syntax (tắt: `let g:md_indent_is_code = 0`); mục list chia 3 cấp màu theo độ thụt (0-3 / 4-7 / >=8 space). `code` chứa `/` (đường dẫn) = XANH BIỂN; dấu ``` mở/đóng fence = CAM (không nền).  NỀN XÁM `g:md_fence_bg` có cạnh TRÁI = lề NHỎ NHẤT của khối (các dòng THẲNG CỘT) và chạy tới HẾT DÒNG; cạnh phải cũng thẳng hàng nên thành hình chữ nhật.  Mặc định `#363636` = đúng màu `highlight CursorLine` trong vimrc. Cạnh phải thẳng hàng nhờ formatter đệm space cuối dòng trong fence (`let g:md_fence_pad = 0` để tắt; `g:md_fence_bg = ''NONE''` để tắt hẳn nền).  Chữ có màu riêng vẫn giữ màu. Nền do ftplugin/md.vim vẽ bằng matchaddpos (`s:FenceBgApply`), KHÔNG bằng syntax: `syn keyword` đứng đầu dòng luôn thắng syn match/region nên tô nền bằng syntax thì dòng mở đầu bằng bit/if/constraint/end bị mất nền. BẢNG markdown cũng được tô nền y như khối ``` (`g:md_table_bg = 0` để tắt); dòng phân cách `| --- |` màu XANH BIỂN giống path (mdTableHead). Phím: CHỈ `za` (toggle fold hiện tại) + `zo` (toggle tất cả) FORMAT: TẮT HẾT.  Không tự format khi mở/sửa/ghi file, và `:MdFormatTable` cũng đã tắt (chỉ báo "disabled").  Chỉ còn SYNTAX tô màu.  Nếu thật sự cần: `:MdFormat` (format cả file) hoặc bật tự format bằng `let g:md_autoformat = 1`. `indentexpr` giữ lề mục con; `<Tab>` (sw=4) để lùi thêm 1 cấp. (Code căn bảng vẫn còn nguyên trong ftplugin, nhưng KHÔNG chạy ở đâu cả vì format đã tắt — bật lại bằng g:md_autoformat=1 hoặc gọi :MdFormat.)')
     call add(l:L, '  • (v7.301) NOTE TEXT THUẦN (khuôn 2026-12-15, README §16): note mở đầu bằng dòng "0 Contents" được syntax/md.vim tô theo chế độ text thuần — đề mục số+space (1 / 1.1 / 1.1.1, thụt (cấp-1)*4), vùng 0 Contents, bullet "- " (đỏ/vàng/cyan theo thụt 4-7 / 8-11 / >=12), bảng text thẳng cột + dòng kẻ "-+-", `[image: …]`, link "(http…)", dòng "---". Code = dòng thụt sâu hơn: chữ trắng thường (không fence, không tô theo ngôn ngữ). Note markdown cũ (đầu file "# Contents") vẫn tô đúng như trước. Ép chế độ: `let g:md_plain_text = 0` (markdown) / `1` (text thuần).')
     call add(l:L, '  • (v7.302) TỰ ĐỘNG LƯU SESSION (bạn haozxje yêu cầu 2026-12-15): autocmd `HaozSessionAuto` trên `TabNew,TabClosed,WinNew,BufReadPost,BufNewFile` (+ `WinClosed` nếu Vim có) gọi `s:SessionAutoSchedule()` — debounce `g:session_auto_delay` (1200 ms), timer gọi `s:SessionAutoTick()` -> `s:SessionSnapshot()` -> so chuỗi chuẩn hoá `s:SessionSig(tabs)` (chỉ path+name theo thứ tự + dir của từng tab; BỎ active/w/h/nr — đổi focus hay WinList sync lệch width không sinh file) với `s:session_auto_sig`; trùng thì bỏ, khác thì `s:WriteSession(data, ''auto'', 1)` (im lặng) -> `session-auto-<stamp>.json`. Kèm sửa lỗi cũ `s:CollectLayoutLeaves()`/`s:PruneLayout()`: `winlayout()` trả dạng LỒNG `[''row'', [con, con…]]` — bản cũ duyệt `node[1:]` nên so List với ''leaf'' nổ E691 trên Vim mới và bỏ sót cửa sổ khi chia nhánh; nay duyệt đúng list con (bỏ cả cửa sổ terminal khi xét hướng chia). `s:PruneSessions()` giờ xoá `session-auto-*` cũ nhất trước khi chạm `g:session_max = 20`, hết auto mới xoá file cũ nhất nói chung. `s:RestoreSession()` thành wrapper: bật `s:session_restoring`, huỷ timer, gọi `s:RestoreSessionInner()`, trong `finally` tắt cờ + ghi `s:session_auto_sig` theo trạng thái vừa khôi phục. `s:SaveSession()` lưu tay xong cũng cập nhật `s:session_auto_sig` để auto không ghi trùng. Công tắc: `g:session_auto` (1), `g:session_auto_delay` (1200), `g:session_auto_label` (''auto''), `g:session_auto_arm_ms` (1500).')
+    call add(l:L, '  • (v7.303) TỐI ƯU HIỆU NĂNG FILE LỚN (bạn haozxje yêu cầu 2026-12-15, giữ nguyên mọi tính năng): (1) `s:MdBufferDefaults()` điền sẵn `b:haoz_indent_unit=4 / tabs=0 / mixed=0` -> `StatusIndent()` không còn gọi `s:DetectIndentInfo()` quét ~5000 dòng sau MỖI lần sửa note md (đo trên file 35k dòng, máy nhanh: 111ms -> 0.03ms/lần). (2) `g:haoz_autoindent_maxlines` mặc định 5000 -> 1000 (vẫn quét trải đều cả file bằng stride). (3) `syntax/md.vim` chế độ text thuần bỏ `syn region mdToc` (bullet TOC dùng chung `mdListItem..3` theo thụt, số vàng `mdTocNum` toàn cục), `syn sync minlines=1 maxlines=10` thay 120/360 -> không quét ngược 120 dòng mỗi lần vẽ lại; chế độ markdown cũ giữ nguyên. (4) autosave file lớn: `s:AutoSaveIsBig()` (>= `g:autosave_big_bytes` 1MB hoặc >= `g:autosave_big_lines` 5000 dòng) -> các event InsertLeave/BufLeave/WinLeave/TabLeave/FocusLost/CursorHold chỉ HẸN giờ `g:autosave_big_delay` (1500ms, mỗi buffer 1 timer trong `s:autosave_big_timers`), TextChanged cũng hẹn `big_delay`, `VimLeavePre` ghi nốt mọi buffer lớn đang chờ; tắt tối ưu: big_bytes=0 + big_lines=0. (5) `s:HaozIndentLineRefresh()` bỏ qua `IndentLinesReset` khi cửa sổ đã có vạch và shiftwidth không đổi. Kết quả đo local (Vim 9.1, file USB3 35k dòng): StatusIndent 111ms -> 0.03ms; syntax ~6ms -> ~2ms mỗi màn hình.')
     call add(l:L, '  • THEO LINK NỘI BỘ: đặt con trỏ lên `[text](#anchor)` (bảng Contents) rồi `<C-]>` hoặc DOUBLE-CLICK -> nhảy tới tiêu đề có slug khớp (GitHub-style, giữ dấu tiếng Việt; không khớp chính xác thì so lần 2 sau khi bỏ dấu cả hai phía; vẫn không khớp thì so TIỀN TỐ, và anchor `%xx` được giải mã). Tiêu đề thụt lề bao nhiêu cũng được. Link không nằm dưới con trỏ mà dòng chỉ có 1 link thì vẫn nhảy.  Nhảy xong TỰ VỀ NORMAL (double-click không để lại Visual mode). Lệnh: `:MdLink`.  (`:MdSyn` = soi nhóm syntax/màu dưới con trỏ) (FOLD của .md xem mục ▶ FOLDING)')
     call add(l:L, '  • `noautoread` — KHÔNG tự nạp lại file khi file đổi trên đĩa (NFS lệch giờ làm Vim tưởng file đổi liên tục -> tự reload, MẤT dòng chưa ghi, con trỏ nhảy).  Muốn nạp lại: `:e` (hoặc `:e!`). `FileChangedShell` chặn nạp lại nếu buffer còn thay đổi chưa ghi.')
     call add(l:L, '  • SWAP FILE: vẫn bật (lưới an toàn cho auto-save), nhưng dồn về `~/.vim/swp/` — không rải *.swp trong cây source')
@@ -5984,12 +6075,12 @@ function! s:VimrcManualContent() abort
     call add(l:L, '')
 
     call add(l:L, '▶ PERFORMANCE (các chỗ đã tối ưu)')
-    call add(l:L, '  • AUTO-SAVE: TextChanged chỉ HẸN ghi sau 1000ms (`let g:autosave_delay = 1500`); các event rời buffer/tab ghi ngay -> không còn 1 lần ghi đĩa cho MỖI phím sửa')
+    call add(l:L, '  • AUTO-SAVE: TextChanged chỉ HẸN ghi sau 1000ms (`let g:autosave_delay = 1500`); các event rời buffer/tab ghi ngay -> không còn 1 lần ghi đĩa cho MỖI phím sửa. (v7.303) file lớn: TextChanged hẹn `g:autosave_big_delay` thay vì `g:autosave_delay`; event rời buffer chỉ hẹn giờ, không ghi ngay')
     call add(l:L, '  • WINLIST: mọi event đều đi qua `WinListRefreshSoon()` — gộp nhiều event liền nhau thành 1 lần dựng (40ms) + 1 lần dựng bù (60ms); panel ẩn thì KHÔNG dựng nội dung; `syntax match` của panel chỉ đặt 1 lần/buffer; bề ngang panel + đường dẫn rút gọn được cache theo lần dựng')
     call add(l:L, '  • STATUSLINE `[Nsp]`: đang Insert thì quét tối đa 1 lần/giây (trước: quét 400 dòng cho mỗi phím); rời Insert quét lại ngay')
     call add(l:L, '  • `[Nsp]` và `shiftwidth` GIỜ DÙNG CHUNG một quy tắc (v7.144): bề rộng = DELTA hay gặp nhất giữa 2 dòng liên tiếp có thụt tăng (2–8), hoà thì lấy số nhỏ; dòng TRỐNG không cắt mạch. Trước đây statusline lấy GCD -> file thụt 4 mà có 1 dòng 6 là GCD = 2 -> hiện `[2sp]` sai; dòng trống sau mỗi dòng (kiểu note .md) làm mất hết delta -> cũng rơi về 2.')
     call add(l:L, '  • Snapshot layout cho Ctrl-Shift-T vẫn chạy, tự chặn 1 lần/200ms')
-    call add(l:L, '  • INDENTLINE (vạch `┆`): plugin tự TẮT khi FileType chạy lại (file reload/`:e`) mà không tự bật lại -> vạch biến mất.  Đã thêm `s:HaozIndentLineRefresh()` (timer 0ms sau BufReadPost/FileType/ BufWinEnter) gọi `:IndentLinesReset` cho MỌI buffer, kể cả md (md dùng `conceallevel=2 concealcursor=nvic` như các file khác)')
+    call add(l:L, '  • INDENTLINE (vạch `┆`): plugin tự TẮT khi FileType chạy lại (file reload/`:e`) mà không tự bật lại -> vạch biến mất.  Đã thêm `s:HaozIndentLineRefresh()` (timer 0ms sau BufReadPost/FileType/ BufWinEnter) gọi `:IndentLinesReset` cho MỌI buffer, kể cả md (md dùng `conceallevel=2 concealcursor=nvic` như các file khác). (v7.303) BỎ qua `IndentLinesReset` khi cửa sổ ĐÃ có vạch (`w:indentLine_indentLineId` khác rỗng) và shiftwidth không đổi -> đổi tab/cửa sổ (BufWinEnter) không còn xoá + thêm lại ~20 match mỗi lần.')
     call add(l:L, '  • Đo startup: `gvim --startuptime /tmp/st.log` rồi xem /tmp/st.log')
     call add(l:L, '')
 
@@ -6157,7 +6248,7 @@ function! s:VimrcManualContent() abort
     call add(l:L, '  • (v7.298) VẠCH CON TRỎ (cursorline/cursorcolumn) ĐỔI SANG NỀN STATUS BAR (bạn haozxje yêu cầu 2026-12-13): `guibg=#001933` = đúng `guibg` của `StatusLine`, `ctermbg=236`, thêm `gui=NONE cterm=NONE term=NONE` vì `CursorLine` mặc định `term=underline` còn `CursorColumn` mặc định `term=reverse` (để nguyên là cterm ĐẢO fg/bg — bài học v7.293). Trước đó cả hai là xám `#363636`.')
     call add(l:L, '  • (v7.299) `<F8>` = ẨN/HIỆN DẢI TERMINAL, BỎ BIND `<F9>` (bạn haozxje yêu cầu 2026-12-13): từ v7.270 `<F8>` bị đổi sang "đảo Job ⇄ Normal" nên mất chức năng ẩn/hiện — nay `<F8>` gọi `HaozTermToggle()` y như `<C-P>` (job không bị kill; mở lại đúng số cửa sổ + đúng cỡ đã nhớ), map ở Normal/Insert/terminal. `HaozTermFocusToggle()` vẫn còn nhưng KHÔNG bind. `<F9>` không còn tạo terminal mới (hàm `HaozTermNew()` vẫn còn, dùng `n` trong panel termlist); F9 giờ TRỐNG.')
     call add(l:L, '  • (v7.300) THOÁT GVIM KHÔNG HỎI "JOB STILL RUNNING" (bạn haozxje yêu cầu 2026-12-13): buffer `:terminal` đang chạy job bị Vim coi là modified nên `:q`/`:qa`/bấm X hiện hộp thoại. Vim >= 8.1: `term_setkill(buf, ''kill'')` đặt trong `s:TermSetupWindow()` (có kill method thì đóng cửa sổ không còn E947). Vim 8.0: augroup `HaozTermQuit` — `QuitPre` xoá cờ ''modified'' của mọi buffer terminal (KHÔNG kill job, Cancel thì shell còn nguyên), `VimLeavePre` kill hết job khi thoát thật. Tắt: `let g:haoz_term_kill_on_exit = 0`.')
-    call add(l:L, '  • (v7.301) SYNTAX `~/.vim/syntax/md.vim` HAI CHẾ ĐỘ THEO DÒNG ĐẦU (bạn haozxje yêu cầu 2026-12-15, khuôn note text thuần README §16): dòng 1 = "0 Contents" -> tô theo khuôn TEXT THUẦN (đề mục số+space thụt đúng (cấp-1)*4: số vàng `mdHeaderNum`, chữ theo cấp `mdHeader`..`mdHeader6`; vùng 0 Contents `mdContents`/`mdTocLine`/`mdTocNum`/`mdTocBullet`; bullet "- " thụt 4-7/8-11/>=12 = đỏ/vàng/cyan `mdListItem..3`; bảng text " | " = `mdTableRow` + dấu | xám `mdTableBorder`, dòng kẻ "-+-" = `mdTableHead` xanh biển đậm; `[image: …]` = `mdImg`; link "(http…)" = `mdLinkUrl`; dòng "---" = `mdSeparator`; code thụt sâu chỉ chữ trắng thường — khuôn này không có fence nên không include ngôn ngữ). Note markdown cũ (dòng đầu "# Contents") vẫn tô y như trước. Ép chế độ: `let g:md_plain_text = 0` hoặc `1`.')
+    call add(l:L, '  • (v7.301) SYNTAX `~/.vim/syntax/md.vim` HAI CHẾ ĐỘ THEO DÒNG ĐẦU (bạn haozxje yêu cầu 2026-12-15, khuôn note text thuần README §16): dòng 1 = "0 Contents" -> tô theo khuôn TEXT THUẦN (đề mục số+space thụt đúng (cấp-1)*4: số vàng `mdHeaderNum`, chữ theo cấp `mdHeader`..`mdHeader6`; vùng 0 Contents `mdContents`/`mdTocLine`/`mdTocNum`/`mdTocBullet`; bullet "- " thụt 4-7/8-11/>=12 = đỏ/vàng/cyan `mdListItem..3`; bảng text " | " = `mdTableRow` + dấu | xám `mdTableBorder`, dòng kẻ "-+-" = `mdTableHead` xanh biển đậm; `[image: …]` = `mdImg`; link "(http…)" = `mdLinkUrl`; dòng "---" = `mdSeparator`; code thụt sâu chỉ chữ trắng thường — khuôn này không có fence nên không include ngôn ngữ). Note markdown cũ (dòng đầu "# Contents") vẫn tô y như trước. Ép chế độ: `let g:md_plain_text = 0` hoặc `1`. (v7.303) chế độ TEXT THUẦN BỎ `syn region mdToc` -> mọi luật đều 1 dòng, bullet TOC dùng chung `mdListItem..3` theo thụt + số vàng `mdTocNum`; `syn sync minlines=1 maxlines=10` (trước 120/360) -> không quét ngược 120 dòng mỗi lần vẽ lại; chế độ markdown giữ nguyên 120/360.')
     call add(l:L, '  • THANH CUỘN NGANG: `set guioptions+=b` (bottom scrollbar) trong khối `has(''gui_running'')`; thanh dọc vẫn giữ nguyên. Thanh ngang chỉ chạy khi buffer `nowrap` và dòng dài hơn cửa sổ.')
     call add(l:L, '  • `Alt-Z` Toggle line wrap — MẶC ĐỊNH **NOWRAP cho MỌI file** (`set nowrap`; `linebreak` + `breakindent` + `↪` vẫn giữ, chỉ hiện khi bạn bật wrap.  *.md cũng nowrap khi mở lần đầu)')
     call add(l:L, '  • *.md + AUTOREAD: mặc định md (`nowrap`, `shiftwidth=4`) CHỈ đặt LẦN ĐẦU buffer được nạp (`s:MdBufferDefaults()` + cờ `b:haoz_md_defaults`). Trước đây autocmd chạy ở mọi `BufReadPost`/`WinEnter` nên sau mỗi lần file bị ghi lại từ ngoài, `wrap` bạn tự bật bị đè về 0. Giờ bật wrap là giữ nguyên.')
