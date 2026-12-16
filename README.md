@@ -45,7 +45,7 @@ Sau đó mở **GVim**. Nếu mở bằng `vim` trong terminal thì `.gvimrc` kh
 
 | Phím | Việc |
 |---|---|
-| `wl` | bật/tắt panel **WinList** — đi đôi với panel termlist (v7.241): tắt là tắt cả hai |
+| `wl` | bật/tắt panel **WinList** cho **riêng tab hiện tại** (v7.305; mặc định **bật** từ v7.306) — đi đôi với panel termlist (v7.241): tắt là tắt cả hai |
 | `Ctrl-B` | bật/tắt **NERDTree** |
 | `Ctrl-Shift-T` | khôi phục tab/cửa sổ vừa đóng (như browser) |
 | `Ctrl-W` | đóng cửa sổ hiện tại (đẩy vào stack để khôi phục) |
@@ -424,7 +424,7 @@ Mở **≤ 30** file thì **im lặng**; mở nhiều file mà **không** dùng 
 
 ## 5. Panel trái — WinList + NERDTree
 
-- **WinList** luôn hiện ở cột trái, liệt kê **mọi tab** và các file trong tab đó (dấu `>` = cửa sổ đang active), có kích thước mặc định **50 cột** (`g:winlist_width`, 15–60).
+- **WinList** (v7.306) **mặc định BẬT** trở lại (`g:winlist_default_on = 1`): mở panel lúc khởi động, tab mới cũng ON; vẫn bật/tắt **riêng từng tab** bằng `wl` (trạng thái `t:winlist_on` của tab): bật ở tab này không làm tab khác bật, tắt ở tab này không tắt tab khác và không tự mở lại khi quay lại tab đó. Muốn quay lại mặc định đóng (như v7.305): `let g:winlist_default_on = 0`. Khi bật, panel hiện ở cột trái, liệt kê **mọi tab** và các file trong tab đó (dấu `>` = cửa sổ đang active), kích thước mặc định **50 cột** (`g:winlist_width`, 15–60).
 - **NERDTree** mở ở nửa dưới cột trái; khi NERDTree mở, cả cột rộng **78 cột** (chừa ≥ 20 cột cho cửa sổ code).
 - Dưới mỗi tên file có dòng **đường dẫn**. Mặc định rút gọn còn 5 thành phần cuối (`…/trunk/verification/switch/tests/phase_soc`). Muốn hiện **đầy đủ** (cả tên file, `~` thay cho `$HOME`): `let g:winlist_full_path = 1` (mặc định `0`). Panel có wrap nên đường dẫn dài tự xuống dòng, không bị cắt.
 - **Terminal mang số `0` và đứng ĐẦU khối tab (v7.264)** — `> 0: [terminal]` + dòng `(shell)` in trước mọi file; các file vẫn đánh số `1`, `2`, `3`… (trước đây terminal nằm cuối và ăn mất một số của file). Mỗi tab chỉ mở được **một** cửa sổ terminal (dải terminal là một hàng ngang) nên terminal **không chiếm số của file** và **không tính vào `[N splits]`** trên header — `[1 split]` = đúng 1 file dù panel liệt kê cả terminal. `Enter`/double-click vào dòng `0: [terminal]` vẫn nhảy sang cửa sổ terminal (nhánh riêng ở đầu `WinListJump()`).
@@ -432,8 +432,8 @@ Mở **≤ 30** file thì **im lặng**; mở nhiều file mà **không** dùng 
 
 | Phím | Việc |
 |---|---|
-| `wl` | bật/tắt WinList — **tắt là tắt luôn mọi tính năng** (tab mới không tự mở, không refresh), dùng khi đưa config cho người không cần panel |
-| `Ctrl-B` | bật/tắt NERDTree |
+| `wl` | bật/tắt WinList **riêng tab đang đứng** (v7.305; mặc định bật, tab mới ON, không ảnh hưởng tab khác) |
+| `Ctrl-B` | bật/tắt NERDTree (không tự bật WinList; nếu tab đang bật WinList thì giữ nguyên) |
 | `Enter` / double-click (trong panel) | mở file / nhảy tới entry (**click đơn chỉ dời con trỏ**) |
 | `q` / `r` | đóng panel / refresh |
 | `<leader>W` | đồng bộ lại bề rộng panel |
@@ -489,17 +489,12 @@ chen vào lúc bạn đang chỉnh layout.
 chia thoải mái khi còn ở panel, bấm sang code là layout tự về chuẩn. Header dài hơn bề ngang panel được **cắt
 bớt** thay vì xuống dòng (trước đây kéo panel hẹp là header wrap thành 2 dòng).
 
-**Công tắc tổng `g:winlist_enabled` (v7.171)** — `wl` vừa ẩn/hiện panel vừa bật/tắt
-toàn bộ tính năng WinList:
+**Toggle theo từng tab — mặc định BẬT (v7.306)**
 
-- `wl` khi panel đang mở → ẩn panel **và** panel termlist (đi đôi, v7.241) **và** `g:winlist_enabled = 0`: tab mới
-  **không** tự dựng panel, mọi `WinListRefresh*` bỏ qua ngay từ đầu (không tốn
-  gì), double-click/`Enter` không còn gì để bấm. Trạng thái này là để đưa config
-  cho người **không dùng panel**.
-- `wl` lần nữa (hoặc `:WinList`) → mở panel **và** `g:winlist_enabled = 1`: mọi
-  tab mới lại có panel như mặc định.
-- Mặc định lúc khởi động: `g:winlist_enabled = 1`, `g:winlist_always = 1` → tab
-  nào cũng có panel.
+- Khởi động: WinList **bật** (`g:winlist_default_on = 1`; `g:winlist_always = 0`) — `s:StartupWinList()` mở panel lúc VimEnter; tab mới (`:tabnew`, `gf` mở tab, `T` của NERDTree…) cũng ON.
+- `wl` / `<leader>w` / `:WinList` tắt panel cho **tab hiện tại** (`t:winlist_on = 0`) và không tự mở lại khi quay lại tab; `wl` lần nữa / `:WinList` bật lại. Bật/tắt ở tab này **không ảnh hưởng tab khác**.
+- `TabEnter` → `s:EnsureWinListInTab()` dựng/refresh panel cho tab đang ON; NERDTree (`Ctrl-B`) mở kèm WinList khi tab đang ON, tab đã tắt thì NERDTree mở một mình.
+- `let g:winlist_default_on = 0` = mặc định đóng như v7.305; `let g:winlist_always = 1` = kiểu cũ bỏ qua toggle; `let g:winlist_enabled = 0` vẫn tắt hẳn mọi tính năng WinList.
 
 Lệnh: `:WinList`, `:WinListClose`, `:WinListFix`, `:WinListRefresh`, `:WinListAllTabs`, `:WinListFixH`.
 
