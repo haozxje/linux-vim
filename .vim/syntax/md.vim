@@ -19,8 +19,8 @@
 " ║     vì 'syn keyword' đứng đầu dòng luôn thắng 'syn match/region'.  Cạnh  ║
 " ║     trái = lề NHỎ NHẤT của khối (các dòng thẳng cột).  Dòng ``` vẫn CAM, ║
 " ║     không nền (matchgroup=mdFence).                                      ║
-" ║   • HIỆU NĂNG: 'syn sync minlines=120' — giới hạn số dòng Vim quét ngược ║
-" ║     khi vẽ lại (không có thì cuộn file dài rất lag).                     ║
+" ║   • HIỆU NĂNG: markdown dùng 'syn sync minlines=120'; TEXT THUẦN (v7.303)║
+" ║     không có region -> minlines=1, mỗi màn hình parse độc lập (nhanh).   ║
 " ║   • Dòng thụt 4 space MẶC ĐỊNH KHÔNG phải code block (kiểu ghi chú dùng  ║
 " ║     4 space cho cấu trúc).  Bật lại: let g:md_indent_is_code = 1         ║
 " ║     (khi đó dòng thụt 4 space ra chữ TRẮNG như code).                    ║
@@ -35,6 +35,8 @@
 " ║     bullet "- " thụt 4/8/12, 0 Contents, bảng text "-+-",                ║
 " ║     "[image: …]", link "(url)"; còn lại là markdown như trước.           ║
 " ║     Ép chế độ: let g:md_plain_text = 0 hoặc 1.                           ║
+" ║     (v7.303) text thuần bỏ region mdToc: bullet TOC dùng mdListItem..3,  ║
+" ║     số TOC vàng mdTocNum toàn cục — mọi luật đều 1 dòng.                 ║
 " ╚══════════════════════════════════════════════════════════════════════════╝
 
 " Language: Markdown
@@ -240,8 +242,9 @@ else
 "   • Đề mục   : số + space, thụt ĐÚNG (cấp-1)*4 — cấp = số đoạn số.
 "                1 Overview (cột 0) / 4 sp: 1.1 … / 8 sp: 1.1.1 … / 12 sp …
 "                Số đề mục tô vàng (mdHeaderNum), chữ tô màu cấp như cũ.
-"   • 0 Contents: vùng mdToc tới dòng trống đầu tiên; bullet "- số tên"
-"                thụt 4 + (cấp-1)*4 — gạch đỏ, số vàng.
+"   • 0 Contents: dòng "0 Contents" -> mdContents; bullet "- số tên" dùng chung
+"                luật bullet theo độ thụt (đỏ/vàng/cyan), phần số tô vàng
+"                (mdTocNum). (v7.303: BỎ region mdToc — mọi luật đều 1 DÒNG.)
 "   • Bullet "- " trong nội dung: thụt 4-7 / 8-11 / >=12 -> đỏ / vàng / cyan.
 "   • Bảng text : dòng có " | " -> dấu | xám (mdTableBorder); dòng kẻ "-+-"
 "                -> mdTableHead (xanh biển, đậm).
@@ -251,6 +254,8 @@ else
 "     fence nên không tô theo ngôn ngữ.
 " Thứ tự khai báo: cùng vị trí bắt đầu thì nhóm khai báo SAU thắng -> bảng
 " (dòng "1.  | …" không đụng đề mục) và đề mục khai báo sau mdTableRow.
+syn match mdContents   /^0 Contents\s*$/
+syn match mdTocNum     /\%(- \)\@<=\d\+\%(\.\d\+\)*\ze\s/
 syn match mdTableRow   /^\s*\S.*\s|\s.*$/ contains=mdTableBorder
 syn match mdTableBorder /\s\zs|\ze\s/ contained
 syn match mdTableHead  /^\s*-\+\(+-\+\)\+\s*$/
@@ -261,18 +266,19 @@ syn match mdHeader4    /^ \{12}\d\+\%(\.\d\+\)\{3}\s\+\S.*$/    contains=mdHeade
 syn match mdHeader5    /^ \{16}\d\+\%(\.\d\+\)\{4}\s\+\S.*$/    contains=mdHeaderNum
 syn match mdHeader6    /^ \{20}\d\+\%(\.\d\+\)\{5}\s\+\S.*$/    contains=mdHeaderNum
 syn match mdHeaderNum  /^\s*\zs\d\+\%(\.\d\+\)*\ze\s/ contained
-syn region mdToc matchgroup=mdContents start=/^0 Contents\s*$/ end=/^\s*$/ keepend contains=mdTocLine
-syn match mdTocLine   /^\s\+- \d\+\%(\.\d\+\)*\s.*$/ contained contains=mdTocBullet,mdTocNum
-syn match mdTocBullet /^\s*\zs-\ze \d/ contained
-syn match mdTocNum    /\%(- \)\@<=\d\+\%(\.\d\+\)*\ze\s/ contained
 syn match mdListItem  /^\s\{4,7}-\ze\s/
 syn match mdListItem2 /^\s\{8,11}-\ze\s/
 syn match mdListItem3 /^\s\{12,}-\ze\s/
 syn match mdImg       /\[image: [^\]]\+\]/
 syn match mdLinkUrl   /([a-zA-Z][a-zA-Z0-9+.\-]*:\/\/[^)]\+)/
 syn match mdSeparator /^\s*---\+\s*$/
-syn sync minlines=120
-syn sync maxlines=360
+" (v7.303) HIỆU NĂNG: chế độ text thuần KHÔNG còn region/item nhiều dòng ->
+" không cần quét ngược 120 dòng mỗi lần vẽ lại màn hình (đo trên file 35k dòng:
+" ~6ms -> ~2ms mỗi màn hình ở Vim 9.1; Vim 8.0 trên VM chênh còn lớn hơn).
+" minlines=1: Vim chỉ parse từ 1 dòng trước vị trí vẽ — đủ và đúng vì mọi
+" luật đều bắt đầu/kết thúc trong cùng một dòng.
+syn sync minlines=1
+syn sync maxlines=10
 endif
 
 " Nền khối ``` do CHÍNH region mdPreCode phủ (xem khối FENCE ở trên).  KHÔNG
