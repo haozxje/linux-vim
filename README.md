@@ -589,7 +589,7 @@ Nền đổi theo mode: `#001933` (Normal), cam `#661900` (Insert), xanh lá `#0
 | Tính năng | Mặc định | Tắt bằng |
 |---|---|---|
 | **Auto-save** (ghi sau **1 s** ngừng sửa ở Normal; **nhấn `Esc` thoát Insert là ghi ngay** (`InsertLeavePre`), rời buffer / rời cửa sổ / rời tab / mất focus / thoát Vim cũng ghi **ngay** — kể cả khi đang `diffsplit`/`gdiff`; trong lúc đang gõ ở Insert thì **chưa** ghi) | bật | `let g:autosave_enable = 0`* |
-| **Auto-detect indent** kiểu VSCode (quét ≤ 5000 dòng — `g:haoz_autoindent_maxlines`, đặt `shiftwidth`/`expandtab` theo file) | bật | `let g:haoz_autoindent = 0` |
+| **Auto-detect indent** kiểu VSCode (quét ≤ 1000 dòng — `g:haoz_autoindent_maxlines`, v7.303; trước 5000 — đặt `shiftwidth`/`expandtab` theo file) | bật | `let g:haoz_autoindent = 0` |
 | **Tự nạp lại file** khi file bị ghi từ ngoài (chỉ khi buffer không có sửa chưa ghi) | bật | `let g:haoz_checktime_safe = 0` |
 | **Auto-format markdown** | **tắt** | bật: `let g:md_autoformat = 1` |
 | `autoread` của Vim | **tắt** | (để tránh reload liên tục trên NFS) |
@@ -598,7 +598,7 @@ Nền đổi theo mode: `#001933` (Normal), cam `#661900` (Insert), xanh lá `#0
 
 1. **`.editorconfig` thắng tất cả**: tìm ngược lên từ thư mục file tới `/`, ghép các section khớp tên file (section sau đè section trước), đọc `indent_style`, `indent_size`, `tab_width`. `indent_size = tab` thì dùng `tab_width`.
 2. **Thiên về SPACE**: TAB chỉ được chọn khi số dòng thụt TAB **≥ 2 lần** số dòng thụt space (`g:haoz_indent_tab_ratio`, đặt `1` để quay lại "đa số đơn thuần"). File 50/50 hay 70/30 TAB đều ra space.
-3. **Quét trải đều cả file**, tối đa `g:haoz_autoindent_maxlines` dòng (mặc định **5000**); file dài hơn thì lấy mẫu bước nhảy `stride`.
+3. **Quét trải đều cả file**, tối đa `g:haoz_autoindent_maxlines` dòng (mặc định **1000** từ v7.303; trước là 5000); file dài hơn thì lấy mẫu bước nhảy `stride`.
 4. Với mỗi cặp dòng liên tiếp có thụt **tăng**, ghi nhận delta (2–8); bề rộng = delta **xuất hiện nhiều nhất**; hoà thì lấy số nhỏ. Dòng trống **không** cắt mạch so sánh.
 5. **Không có delta nào** → **GCD** của mọi bề rộng thụt (quy tắc cổ điển của Vim), không dùng "bề rộng nhỏ nhất".
 6. **File không có dòng nào thụt** → dùng `g:haoz_indent_default` = **`'4sp'`** (thói quen của bạn).
@@ -611,6 +611,10 @@ Chẩn đoán khi nghi ngờ: `:HaozIndent` — in số dòng thụt TAB / space
 **File `.md` và autoread (v7.125)**: mặc định của md (`nowrap`, `shiftwidth=4`) chỉ được đặt **lần đầu** buffer được nạp (`s:MdBufferDefaults()` + cờ `b:haoz_md_defaults`). Trước đây autocmd chạy ở **mọi** `BufReadPost`/`WinEnter` nên sau mỗi lần file bị ghi lại từ ngoài (Claude sửa file chẳng hạn), `wrap` bạn tự bật bị đè về 0. Giờ bật wrap là giữ nguyên qua reload.
 
 \* `g:autosave_enable = 0` tắt hẳn auto-save; `g:autosave_delay` là số ms chờ sau thay đổi cuối (mặc định `1000`; đặt `0` cũng tắt). Tắt rồi thì chỉ ghi khi bạn tự `:w`.
+
+**File lớn + auto-save (v7.303)**: buffer ≥ `g:autosave_big_bytes` (mặc định **1 MB**) hoặc ≥ `g:autosave_big_lines` (**5000** dòng) **không ghi đồng bộ ngay** khi `Esc`/rời buffer/`CursorHold` — chỉ hẹn giờ `g:autosave_big_delay` (**1500 ms**) rồi mới ghi (ghi 3-4 MB qua NFS làm treo hẳn sau mỗi lần Esc). `TextChanged` cũng hẹn `big_delay`; `VimLeavePre` ghi nốt mọi buffer lớn đang chờ trước khi thoát; `:w` vẫn như cũ. Về hành vi cũ: `let g:autosave_big_bytes = 0` và `let g:autosave_big_lines = 0`.
+
+**Tối ưu file lớn khác (v7.303)**: md dùng `b:haoz_indent_unit=4` điền sẵn từ `s:MdBufferDefaults()` nên statusline `[4sp]` không quét lại 5000 dòng sau mỗi lần sửa (111 ms → 0.03 ms/lần đo trên file 35k dòng); chế độ syntax text thuần (`0 Contents`) bỏ region, `syn sync minlines=1 maxlines=10`; `s:HaozIndentLineRefresh()` bỏ qua `IndentLinesReset` khi cửa sổ đã có vạch và `shiftwidth` không đổi.
 
 **Chế độ diff (`:diffsplit`, `gdiff`, `vim -d`)**: bạn sửa bên trái rồi nhảy sang bên phải/cửa sổ khác — file vẫn được ghi ngay, **không cần focus lại tab đã sửa**. Lý do: mọi event rời (`BufLeave`, `WinLeave`, `TabLeave`, `BufWinLeave`) đều truyền buffer vừa rời vào `s:AutoSaveNow(<abuf>)`, và timer có fallback `s:AutoSaveWrite()`: nếu buffer đó không còn là buffer hiện tại thì nó tự `noautocmd` nhảy sang cửa sổ/tab đang hiển thị buffer (kể cả tab khác), ghi, rồi trả lại đúng tab/cửa sổ cũ.
 
@@ -673,6 +677,10 @@ let g:NERDTreeWinSize    = 78     " bề ngang cột trái khi NERDTree mở
 let g:haoz_win_w         = 1600   " kích thước khi bấm F11 (thu nhỏ)
 let g:haoz_win_h         = 900
 let g:autosave_delay     = 1000   " ms
+let g:autosave_big_bytes = 1048576  " file >= 1MB: auto-save hẹn giờ thay vì ghi ngay
+let g:autosave_big_lines = 5000     " buffer >= 5000 dòng: như trên (0 = tắt)
+let g:autosave_big_delay = 1500     " ms chờ trước khi ghi file lớn
+let g:haoz_autoindent_maxlines = 1000 " số dòng quét dò indent (v7.303, trước 5000)
 let g:haoz_autoindent    = 0      " tắt auto-detect indent
 let g:haoz_checktime_safe= 0      " tắt tự nạp lại file
 let g:md_autoformat      = 1      " bật lại auto-format markdown
@@ -690,7 +698,7 @@ let g:md_fenced_languages = [...] " ngôn ngữ được tô trong fence
 .gvimrc                phần GVim-only (disable phím nguy hiểm, dd/dm)
 .vim/plugin/           NERDTree, indentLine, sleuth, bookmark, verilog_systemverilog…
 .vim/colors/haoz.vim   colorscheme
-.vim/syntax/md.vim     syntax markdown + note text thuần (2 chế độ theo dòng đầu, v7.301)
+.vim/syntax/md.vim     syntax markdown + note text thuần (2 chế độ theo dòng đầu; text thuần: không region, sync minlines=1 — v7.303)
 .vim/ftplugin/md.vim   ftplugin markdown (mặc định TẮT — xem mục 8)
 .vim/fonts.b64         JetBrains Mono **NL** (base64, 4 nét, không ligature)
 .vim/fonts/*.ttf       JetBrains Mono NL (bản nhị phân, nếu có)
