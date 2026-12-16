@@ -190,8 +190,7 @@ cat > "$HOME/.local/share/ibus/component/telex.xml" <<XEOF
   <version>1.0</version>
   <author>haozxje</author>
   <license>GPL</license>
-  <textdomain></textdomain>
-  <layout>us</layout>
+  <textdomain>ibus-telex</textdomain>
   <engines>
     <engine>
       <name>telex</name>
