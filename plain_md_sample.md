@@ -19,7 +19,7 @@
     1.1 Scope of the sample
         - Shows heading numbering and indentation.
         - Shows aligned plain text tables.
-        - Shows a code block with no fences.
+        - Shows a code block wrapped in ``` fences (the only markdown syntax allowed here, code only).
 
     1.2 Reading tip
         - Open in VS Code or Vim with foldmethod=indent and shiftwidth=4.
@@ -57,11 +57,13 @@
 3 Config example
 
     3.1 Register snippet
-        The block below is code. It is only indented, there are no fences.
+        The block below is code, wrapped in ``` fences.
 
+        ```text
         cfg = 0
         cfg[0] = 1          parser enable
         cfg[7:4] = 0x3      mode
+        ```
 
     3.2 Picture
         [image: S05_parse_flow.png]
