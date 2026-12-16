@@ -30,6 +30,11 @@
 " ║   • Giữ NGUYÊN phần include syntax theo ngôn ngữ trong fence             ║
 " ║     (g:md_fenced_languages) — nhờ nó ```systemverilog mới có màu SV.     ║
 " ║   • Thêm autocmd ColorScheme để gắn lại màu sau khi đổi colorscheme.     ║
+" ║   • (2026-12-15) HAI CHẾ ĐỘ theo dòng đầu: dòng 1 = "0 Contents" ->      ║
+" ║     NOTE TEXT THUẦN (README §16): mục 1 / 1.1 / 1.1.1 thụt (cấp-1)*4,    ║
+" ║     bullet "- " thụt 4/8/12, 0 Contents, bảng text "-+-",                ║
+" ║     "[image: …]", link "(url)"; còn lại là markdown như trước.           ║
+" ║     Ép chế độ: let g:md_plain_text = 0 hoặc 1.                           ║
 " ╚══════════════════════════════════════════════════════════════════════════╝
 
 " Language: Markdown
@@ -49,6 +54,20 @@ if !exists("main_syntax")
   let main_syntax = "md"
 endif
 
+" ── CHẾ ĐỘ ─────────────────────────────────────────────────────────────────
+" Note TEXT THUẦN (khuôn 2026-12-15, README vim §16) luôn bắt đầu bằng dòng
+" "0 Contents"; note markdown cũ bắt đầu bằng "# Contents" / front-matter.
+" Ép chế độ: let g:md_plain_text = 0 (markdown) hoặc 1 (text thuần).
+if exists('g:md_plain_text')
+  let s:plain = g:md_plain_text
+else
+  let s:plain = (getline(1) =~# '^0 Contents\s*$')
+endif
+
+if !s:plain
+" ══════════════════════════════════════════════════════════════════════════
+"  CHẾ ĐỘ MARKDOWN (note cũ: #, **đậm**, `code`, ``` fence, bảng |…|)
+" ══════════════════════════════════════════════════════════════════════════
 " ── Inline ─────────────────────────────────────────────────────────────────
 syn match mdCode           "`[^`]\+`"
 " PATH nội tuyến: `...` có dấu '/' (vd `/nobackup/RLE1396/...`, `~/x`, `a/b`)
@@ -213,6 +232,49 @@ if main_syntax ==# "md"
   unlet! s:done_include
 endif
 
+else
+" ══════════════════════════════════════════════════════════════════════════
+"  CHẾ ĐỘ NOTE TEXT THUẦN (khuôn 2026-12-15 — README vim §16)
+" ══════════════════════════════════════════════════════════════════════════
+" Không còn cú pháp markdown: không #, **, backtick, fence, bảng '|' đầu dòng.
+"   • Đề mục   : số + space, thụt ĐÚNG (cấp-1)*4 — cấp = số đoạn số.
+"                1 Overview (cột 0) / 4 sp: 1.1 … / 8 sp: 1.1.1 … / 12 sp …
+"                Số đề mục tô vàng (mdHeaderNum), chữ tô màu cấp như cũ.
+"   • 0 Contents: vùng mdToc tới dòng trống đầu tiên; bullet "- số tên"
+"                thụt 4 + (cấp-1)*4 — gạch đỏ, số vàng.
+"   • Bullet "- " trong nội dung: thụt 4-7 / 8-11 / >=12 -> đỏ / vàng / cyan.
+"   • Bảng text : dòng có " | " -> dấu | xám (mdTableBorder); dòng kẻ "-+-"
+"                -> mdTableHead (xanh biển, đậm).
+"   • Ảnh "[image: tên]" -> mdImg; link "(http…)" -> mdLinkUrl.
+"   • Dòng "---" -> mdSeparator.
+"   • Code = dòng thụt sâu hơn: chữ trắng thường — khuôn text thuần không có
+"     fence nên không tô theo ngôn ngữ.
+" Thứ tự khai báo: cùng vị trí bắt đầu thì nhóm khai báo SAU thắng -> bảng
+" (dòng "1.  | …" không đụng đề mục) và đề mục khai báo sau mdTableRow.
+syn match mdTableRow   /^\s*\S.*\s|\s.*$/ contains=mdTableBorder
+syn match mdTableBorder /\s\zs|\ze\s/ contained
+syn match mdTableHead  /^\s*-\+\(+-\+\)\+\s*$/
+syn match mdHeader     /^[1-9]\d*\s\+\S.*$/                     contains=mdHeaderNum
+syn match mdHeader2    /^ \{4}\d\+\%(\.\d\+\)\{1}\s\+\S.*$/     contains=mdHeaderNum
+syn match mdHeader3    /^ \{8}\d\+\%(\.\d\+\)\{2}\s\+\S.*$/     contains=mdHeaderNum
+syn match mdHeader4    /^ \{12}\d\+\%(\.\d\+\)\{3}\s\+\S.*$/    contains=mdHeaderNum
+syn match mdHeader5    /^ \{16}\d\+\%(\.\d\+\)\{4}\s\+\S.*$/    contains=mdHeaderNum
+syn match mdHeader6    /^ \{20}\d\+\%(\.\d\+\)\{5}\s\+\S.*$/    contains=mdHeaderNum
+syn match mdHeaderNum  /^\s*\zs\d\+\%(\.\d\+\)*\ze\s/ contained
+syn region mdToc matchgroup=mdContents start=/^0 Contents\s*$/ end=/^\s*$/ keepend contains=mdTocLine
+syn match mdTocLine   /^\s\+- \d\+\%(\.\d\+\)*\s.*$/ contained contains=mdTocBullet,mdTocNum
+syn match mdTocBullet /^\s*\zs-\ze \d/ contained
+syn match mdTocNum    /\%(- \)\@<=\d\+\%(\.\d\+\)*\ze\s/ contained
+syn match mdListItem  /^\s\{4,7}-\ze\s/
+syn match mdListItem2 /^\s\{8,11}-\ze\s/
+syn match mdListItem3 /^\s\{12,}-\ze\s/
+syn match mdImg       /\[image: [^\]]\+\]/
+syn match mdLinkUrl   /([a-zA-Z][a-zA-Z0-9+.\-]*:\/\/[^)]\+)/
+syn match mdSeparator /^\s*---\+\s*$/
+syn sync minlines=120
+syn sync maxlines=360
+endif
+
 " Nền khối ``` do CHÍNH region mdPreCode phủ (xem khối FENCE ở trên).  KHÔNG
 " dùng 'syn match' riêng cho nền nữa: match chỉ phủ được từ ký tự đầu đến ký
 " tự cuối của dòng -> nền bị so le, còn region phủ từ CỘT 1 tới HẾT DÒNG.
@@ -257,6 +319,17 @@ function! s:MdColors() abort
   execute 'highlight mdHeader5     guifg=' . l:dim  . ' guibg=NONE gui=bold'
   execute 'highlight mdHeader6     guifg=' . l:dim  . ' guibg=NONE gui=bold'
   execute 'highlight mdHeaderId    guifg=' . l:yellow . ' guibg=NONE gui=NONE'
+
+  " ── NOTE TEXT THUẦN (chế độ 2026-12-15) ─────────────────────────────────
+  " Số đề mục vàng; "0 Contents" vàng đậm gạch chân; số TOC vàng; gạch TOC đỏ.
+  " mdTableRow / mdTocLine KHÔNG khai báo highlight -> chữ theo Normal; chỉ
+  " chứa nhóm con (mdTableBorder / mdTocNum / mdTocBullet) để tô.
+  execute 'highlight mdHeaderNum   guifg=' . l:yellow . ' guibg=NONE gui=bold'
+  execute 'highlight mdContents    guifg=' . l:yellow . ' guibg=NONE gui=bold,underline'
+  execute 'highlight mdTocNum      guifg=' . l:yellow . ' guibg=NONE gui=bold'
+  execute 'highlight mdTocBullet   guifg=' . l:red    . ' guibg=NONE gui=bold'
+  highlight! link mdTableRow Normal
+  highlight! link mdTocLine  Normal
 
   " ── Code / link ─────────────────────────────────────────────────────────
   " mdCode     = `code` nội tuyến nói chung                      -> XANH LÁ
