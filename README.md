@@ -553,7 +553,7 @@ Không nhảy được thì đứng trong panel chạy `:WinListDiag` — in ra 
 - Chỉ dùng **syntax tô màu** + fold + nowrap. Toàn bộ formatter của plugin **đã tắt** (`g:md_ftplugin_enable = 0`); muốn bật lại thì đặt biến đó = 1.
 - Màu: `` `code` `` xanh lá, `` `path/có/slash` `` xanh biển, dấu fence (3 backtick) **cam**, dòng `| --- |` (và dòng `---  ---  ----` của bảng viết tay) xanh biển.
 - Trong fence có ghi ngôn ngữ (```` ```systemverilog ````, ```` ```verilog ````, ```` ```c ````…) thì nội dung được tô theo ngôn ngữ đó (`g:md_fenced_languages`).
-- **Hai chế độ theo dòng đầu file** (v7.301, 2026-12-15): dòng 1 là `0 Contents` → **note text thuần** (khuôn §16): đề mục số+space thụt `(cấp−1)×4` (số vàng `mdHeaderNum`, chữ theo cấp `mdHeader`…`mdHeader6`), vùng `0 Contents` (`mdContents`/`mdTocNum`/`mdTocBullet`), bullet `- ` thụt 4–7 / 8–11 / ≥12 (đỏ / vàng / cyan), bảng text ` | ` (dấu `|` xám `mdTableBorder`, dòng kẻ `-+-` xanh biển `mdTableHead`), `[image: …]` (`mdImg`), link `(http…)` (`mdLinkUrl`), dòng `---` (`mdSeparator`); code thụt sâu chỉ chữ trắng thường (khuôn này không có fence nên không include ngôn ngữ). Note markdown cũ (dòng đầu `# Contents` / front-matter) vẫn tô y như các gạch đầu dòng trên. Ép chế độ: `let g:md_plain_text = 0` hoặc `1`.
+- **Hai chế độ theo dòng đầu file** (v7.301, 2026-12-15): dòng 1 là `0 Contents` → **note text thuần** (khuôn §16): đề mục số+space thụt `(cấp−1)×4` (số vàng `mdHeaderNum`, chữ theo cấp `mdHeader`…`mdHeader6`), vùng `0 Contents` (`mdContents`/`mdTocNum`/`mdTocBullet`), bullet `- ` thụt 4–7 / 8–11 / ≥12 (đỏ / vàng / cyan), bảng text ` | ` (dấu `|` xám `mdTableBorder`, dòng kẻ `-+-` xanh biển `mdTableHead`), `[image: …]` (`mdImg`), link `(http…)` (`mdLinkUrl`), dòng `---` (`mdSeparator`); code thụt sâu chỉ chữ trắng thường; **khối code trong hàng rào ```[ngôn ngữ] … ``` (chỉ code mới dùng fence, v7.304) được tô như chế độ markdown**: dòng fence CAM `mdFence`, bên trong theo ngôn ngữ (`g:md_fenced_languages`) hoặc trắng nếu không ghi ngôn ngữ; buffer có ``` tự dùng sync 120/360, không có ``` giữ `minlines=1`. Note markdown cũ (dòng đầu `# Contents` / front-matter) vẫn tô y như các gạch đầu dòng trên. Ép chế độ: `let g:md_plain_text = 0` hoặc `1`.
 - **Theo link nội bộ**: đặt con trỏ lên `[chữ](#anchor)` rồi `<C-]>` hoặc **double-click** → nhảy tới tiêu đề khớp slug; nhảy xong tự về Normal mode.
 - Các lệnh format **chỉ có khi bật ftplugin** (`let g:md_ftplugin_enable = 1`): `:MdFormat` (format cả file: căn bảng, sửa tiêu đề, đệm space trong fence…), `:MdFormatTable`, `:MdAutoFormat`. Mặc định chúng **không tồn tại**.
 - `.md` mở ra là **nowrap** (mọi file khác cũng nowrap; `<M-z>` để bật lại).
@@ -802,8 +802,20 @@ STT | Field  | Size | Note
 
 ### 16.6 Code
 
-- **Không** dùng hàng rào ```` ``` ```` / `~~~`: code chỉ là các dòng thụt đúng cột nội dung, giữ
-  thụt tương đối gốc; trước và sau khối có một dòng trống.
+- Code viết trong khối hàng rào ba backtick: dòng mở ```` ``` ```` + tên ngôn ngữ (tuỳ chọn, vd
+  ```` ```systemverilog ````, ```` ```text ````), dòng đóng ```` ``` ````. Đây là cú pháp markdown
+  **duy nhất** còn dùng và **chỉ cho code**.
+- Hàng rào mở/đóng thụt đúng **cột nội dung** của đề mục chứa nó; code bên trong giữ thụt tương
+  đối gốc; trong khối không kiểm cú pháp markdown nào khác.
+- Code không rào (dòng thụt sâu hơn cột nội dung) vẫn hợp lệ nhưng chỉ là chữ trắng, không tô màu
+  theo ngôn ngữ. Trước và sau khối code có một dòng trống.
+
+````text
+```text
+cfg = 0
+cfg[0] = 1          parser enable
+```
+````
 
 ### 16.7 Link và ảnh
 
@@ -822,7 +834,7 @@ STT | Field  | Size | Note
 | STT | Việc kiểm | Cách kiểm |
 |---|---|---|
 | 1. | Dòng 1 là `0 Contents`, liệt kê đủ mọi đề mục (số + tên) | `python plain_md_check.py <file>` |
-| 2. | Không còn ký hiệu markdown (`#`, `**`, backtick, `|` đầu dòng) | như trên |
+| 2. | Không còn ký hiệu markdown (`#`, `**`, backtick, `|` đầu dòng) — trừ hàng rào ``` của khối code | như trên |
 | 3. | Đề mục có số, thụt `(cấp − 1) × 4`, không nhảy cấp | như trên |
 | 4. | Một dòng trống trước đề mục, quanh bảng/code; không trống kép, không trống cuối file | như trên |
 | 5. | Bảng thẳng cột, cột đầu STT có dấu chấm | nhìn cột `|` |
