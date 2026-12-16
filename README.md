@@ -707,7 +707,7 @@ let g:md_fenced_languages = [...] " ngôn ngữ được tô trong fence
 
 ---
 
-## 16. Cách viết file `.md` — NOTE TEXT THUẦN (2026-12-13)
+## 16. Cách viết file `.md` — NOTE TEXT THUẦN (2026-12-15)
 
 Đây là **toàn bộ** quy ước viết note. Từ 2026-12-13 note `.md` là **text thuần**: file vẫn đuôi
 `.md` nhưng **không chứa cú pháp markdown nào** (đọc bằng VS Code, dán sang OneNote, gập được
@@ -718,10 +718,36 @@ Bản đầy đủ để dạy lại cho người/Claude khác + file mẫu + sc
 `C:\Users\nguyenanhhao\claude-workspace\style\plain_md_style.md`,
 `...\style\plain_md_sample.md`, `...\scripts\vault2txt.py` (converter), `...\scripts\plain_md_check.py`.
 
-### 16.1 Đề mục — đánh số phân cấp
+### 16.1 Contents — mục 0
 
-- Đánh số `1`, `1.1`, `1.1.1`, `1.1.1.1`; mỗi cấp thêm một đoạn số; **không nhảy cấp**, **không**
-  có đề mục không số; không có mục lục, không có dòng tiêu đề riêng.
+- Dòng đầu file luôn là đề mục số 0: `0 Contents` (cột 0).
+- Liệt kê TOÀN BỘ đề mục của file theo đúng số và tên, mỗi mục là một bullet `- <số> <tên>`.
+- Bullet thụt theo cấp của đề mục: `4 + (cấp − 1) × 4` space — cấp 1 → 4, cấp 2 → 8, cấp 3 → 12, cấp 4 → 16.
+- Không có dòng trống giữa `0 Contents` và các bullet; sau bullet cuối là 1 dòng trống rồi tới đề mục 1.
+- Số đề mục trong thân file bắt đầu từ `1` (mục 0 chỉ là mục lục).
+
+````text
+0 Contents
+    - 1 Overview
+        - 1.1 Scope of the sample
+        - 1.2 Reading tip
+    - 2 Header format
+        - 2.1 Packet layout
+            - 2.1.1 VLAN tag
+            - 2.1.2 Length field
+                - 2.1.2.1 Detail
+    - 3 Config example
+        - 3.1 Register snippet
+        - 3.2 Picture
+    - 4 Open issues
+
+1 Overview
+````
+
+### 16.2 Đề mục — đánh số phân cấp
+
+- Đánh số `1`, `1.1`, `1.1.1`, `1.1.1.1` (riêng mục đầu là `0 Contents`); mỗi cấp thêm một đoạn
+  số; **không nhảy cấp**, **không** có đề mục không số; không có dòng tiêu đề riêng.
 - Thụt lề đề mục cấp n = **`(n − 1) × 4`** space: cấp 1 → 0, cấp 2 → 4, cấp 3 → 8, cấp 4 → 12.
 
 | STT | Cấp | Ví dụ | Thụt | Nội dung dưới nó |
@@ -731,7 +757,7 @@ Bản đầy đủ để dạy lại cho người/Claude khác + file mẫu + sc
 | 3. | 3 | `        2.1.1 VLAN tag` | 8 | 12 |
 | 4. | 4 | `            2.1.2.1 Detail` | 12 | 16 |
 
-### 16.2 Nội dung và bullet
+### 16.3 Nội dung và bullet
 
 - Nội dung dưới một đề mục thụt = thụt đề mục **+ 4**.
 - Không dùng ký hiệu định dạng: không `#`, không `**`, không `*`, không `` ` ``, không `~~`,
@@ -739,19 +765,20 @@ Bản đầy đủ để dạy lại cho người/Claude khác + file mẫu + sc
 - Tên register/field/bit giữ nguyên như spec (`Header_i`, `L3FE_PP_DOS_ATK_0..8`, `0x88a88100`).
 - Bullet bắt đầu bằng `- ` (gạch + 1 space) ở cột nội dung; bullet lồng thêm **4 space** mỗi cấp.
 - Mục đánh số trong nội dung cũng viết thành bullet `- `. Bullet dài xuống dòng thì dòng sau viết
-  thẳng cột với chữ đầu tiên (cột bullet + 2).
+  thẳng cột với chữ đầu tiên (cột bullet + 2). Khuôn này cũng là khuôn của bullet trong `0 Contents`.
 
-### 16.3 Dòng trống
+### 16.4 Dòng trống
 
 | STT | Vị trí | Dòng trống? |
 |---|---|---|
-| 1. | Trước mỗi đề mục | Có 1 |
+| 1. | Trước mỗi đề mục (trừ `0 Contents` ở dòng đầu file) | Có 1 |
 | 2. | Trước và sau mỗi bảng, mỗi khối code | Có 1 |
-| 3. | Giữa các dòng nội dung / bullet liền nhau | **KHÔNG** |
-| 4. | Đầu file, cuối file | **KHÔNG** |
-| 5. | Hai dòng trống liền nhau | **KHÔNG** |
+| 3. | Giữa `0 Contents` và các bullet của nó | **KHÔNG** |
+| 4. | Giữa các dòng nội dung / bullet liền nhau | **KHÔNG** |
+| 5. | Đầu file, cuối file | **KHÔNG** |
+| 6. | Hai dòng trống liền nhau | **KHÔNG** |
 
-### 16.4 Bảng
+### 16.5 Bảng
 
 - Văn bản thuần, các cột canh bằng khoảng trắng; ô nối nhau bằng `space | space`.
 - Cột đầu là **STT** ghi `1.`, `2.`; dưới dòng tiêu đề là dòng kẻ bằng `-`, nối bằng `-+-`.
@@ -764,28 +791,30 @@ STT | Field  | Size | Note
 2.  | SMAC   | 6 B  | source MAC address
 ````
 
-### 16.5 Code
+### 16.6 Code
 
 - **Không** dùng hàng rào ```` ``` ```` / `~~~`: code chỉ là các dòng thụt đúng cột nội dung, giữ
   thụt tương đối gốc; trước và sau khối có một dòng trống.
 
-### 16.6 Link và ảnh
+### 16.7 Link và ảnh
 
 - Link ngoài viết `chữ (url)`; ảnh viết một dòng riêng: `[image: tên_ảnh.png]`; không dùng link
   anchor nội bộ hay wikilink.
 
-### 16.7 Canvas → outline
+### 16.8 Canvas → outline
 
 - Nhóm canvas thành đề mục `1`, `1.1`, `1.1.1` theo cấp lồng nhau, thụt `độ sâu × 4`.
 - Mỗi text node là một bullet `- `; dòng tiếp theo thụt 2 space; node file/ảnh:
   `- [file] đường_dẫn`.
+- Canvas cũng có `0 Contents` liệt kê các nhóm.
 
-### 16.8 Checklist trước khi báo xong
+### 16.9 Checklist trước khi báo xong
 
 | STT | Việc kiểm | Cách kiểm |
 |---|---|---|
-| 1. | Không còn ký hiệu markdown (`#`, `**`, backtick, `|` đầu dòng) | `python plain_md_check.py <file>` |
-| 2. | Đề mục có số, thụt `(cấp − 1) × 4`, không nhảy cấp | như trên |
-| 3. | Một dòng trống trước đề mục, quanh bảng/code; không trống kép, không trống cuối file | như trên |
-| 4. | Bảng thẳng cột, cột đầu STT có dấu chấm | nhìn cột `|` |
-| 5. | Gập được trong Vim | `foldmethod=indent`, `shiftwidth=4` |
+| 1. | Dòng 1 là `0 Contents`, liệt kê đủ mọi đề mục (số + tên) | `python plain_md_check.py <file>` |
+| 2. | Không còn ký hiệu markdown (`#`, `**`, backtick, `|` đầu dòng) | như trên |
+| 3. | Đề mục có số, thụt `(cấp − 1) × 4`, không nhảy cấp | như trên |
+| 4. | Một dòng trống trước đề mục, quanh bảng/code; không trống kép, không trống cuối file | như trên |
+| 5. | Bảng thẳng cột, cột đầu STT có dấu chấm | nhìn cột `|` |
+| 6. | Gập được trong Vim | `foldmethod=indent`, `shiftwidth=4` |
