@@ -1,6 +1,6 @@
 " ╔══════════════════════════════════════════════════════════════════════════╗
 " ║  Author   : haozxje                                                      ║
-" ║  Version  : 7.305                                                        ║
+" ║  Version  : 7.306                                                        ║
 " ║  Modified : 2026-12-16                                                   ║
 " ║  Desc     : Personal GVIM configuration — themes, keymaps, WinList       ║
 " ║             (always-on) + on-demand NERDTree, statusline with            ║
@@ -2393,12 +2393,15 @@ let NERDTreeShowHidden     = 1
 let g:NERDTreeWinPos       = "left"
 let g:NERDTreeWinSize      = 78
 
-" (v7.305) MẶC ĐỊNH WINLIST ĐÓNG; mỗi TAB có trạng thái bật/tắt RIÊNG (biến
-" tab-local `t:winlist_on`, mặc định không có = 0). `wl` / <leader>w / :WinList
-" chỉ đổi trạng thái TAB hiện tại, không ảnh hưởng tab khác. Tab mới mặc định
-" OFF; TabEnter/Ensure chỉ dựng lại panel nếu tab đó đang ON; NERDTree, terminal,
-" session-restore, Ctrl-Shift-T KHÔNG tự bật WinList. Đặt `g:winlist_always = 1`
-" để quay lại kiểu cũ: tab nào cũng tự mở panel.
+" (v7.305) MỖI TAB có trạng thái bật/tắt WinList RIÊNG (biến tab-local
+" `t:winlist_on`); `wl` / <leader>w / :WinList chỉ đổi trạng thái TAB hiện tại,
+" không ảnh hưởng tab khác. (v7.306) bạn haozxje không quen thiếu WinList ->
+" MẶC ĐỊNH BẬT LẠI: `g:winlist_default_on = 1` (tab chưa có `t:winlist_on` và
+" tab mới đều coi là ON; khởi động gvim mở WinList). Toggle tắt ở 1 tab vẫn chỉ
+" tắt tab đó (`t:winlist_on = 0`), các tab khác/tab mới vẫn ON. Muốn quay lại
+" mặc định đóng như v7.305: `let g:winlist_default_on = 0`. `g:winlist_always`
+" (mặc định 0) vẫn là công tắc kiểu cũ: 1 = tab nào cũng mở bất chấp toggle.
+let g:winlist_default_on   = get(g:, 'winlist_default_on', 1)
 let g:winlist_always       = get(g:, 'winlist_always', 0)
 " CÔNG TẮC TỔNG (mặc định 1). Đặt 0 để tắt hẳn mọi tính năng WinList (refresh bỏ
 " qua ngay, tab mới không mở). Chế độ mới (winlist_always = 0): `wl` KHÔNG đổi
@@ -2574,7 +2577,7 @@ endfunction
 " đúng tab đó.
 function! s:WinListTabState(...) abort
     let l:t = a:0 > 0 ? a:1 : tabpagenr()
-    return gettabvar(l:t, 'winlist_on', 0)
+    return gettabvar(l:t, 'winlist_on', get(g:, 'winlist_default_on', 1))
 endfunction
 
 function! s:WinListTabSet(on, ...) abort
@@ -4145,8 +4148,9 @@ function! s:EnsureWinListInTab(tabnr) abort
 endfunction
 
 function! WinListOnTabNew() abort
-    " (v7.305) Tab MỚI: WinList mặc định ĐÓNG (t:winlist_on = 0).
-    call s:WinListTabSet(0, tabpagenr())
+    " (v7.306) Tab MỚI: WinList mặc định theo g:winlist_default_on (1 = ON như cũ;
+    " đặt 0 để tab mới bắt đầu đóng như v7.305).
+    call s:WinListTabSet(get(g:, 'winlist_default_on', 1), tabpagenr())
 endfunction
 
 let s:wl_both_last = reltime()
@@ -4222,18 +4226,14 @@ augroup WinListStartup
 augroup END
 
 function! s:StartupWinList() abort
-    if !get(g:, 'winlist_always', 0) | return | endif
     if !get(g:, 'winlist_enabled', 1) | return | endif
+    if !get(g:, 'winlist_always', 0) && !s:WinListTabState() | return | endif
     if get(g:, 'netrw_expanding', 0)  | return | endif
     if WinListIsOpen()                | return | endif
 
-    if &buftype ==# '' && expand('%') ==# ''
-        let l:dir = argc() > 0 ? fnamemodify(argv(0), ':p') : getcwd()
-        if isdirectory(l:dir)
-            silent! execute 'edit ' . fnameescape(l:dir)
-        endif
-    endif
-
+    " (v7.306) KHÔNG tự mở thư mục hiện tại (edit dir -> NERDTree/netrw) khi gvim
+    " mở không có file nữa: trước đây dòng đó làm cửa sổ thành NERDTree đặc biệt
+    " nên CombinedPanelOpen không có cửa sổ nội dung để bám (panel không mở).
     silent! call CombinedPanelOpen()
 endfunction
 
@@ -6113,6 +6113,7 @@ function! s:VimrcManualContent() abort
     call add(l:L, '  • (v7.303) TỐI ƯU HIỆU NĂNG FILE LỚN (bạn haozxje yêu cầu 2026-12-15, giữ nguyên mọi tính năng): (1) `s:MdBufferDefaults()` điền sẵn `b:haoz_indent_unit=4 / tabs=0 / mixed=0` -> `StatusIndent()` không còn gọi `s:DetectIndentInfo()` quét ~5000 dòng sau MỖI lần sửa note md (đo trên file 35k dòng, máy nhanh: 111ms -> 0.03ms/lần). (2) `g:haoz_autoindent_maxlines` mặc định 5000 -> 1000 (vẫn quét trải đều cả file bằng stride). (3) `syntax/md.vim` chế độ text thuần bỏ `syn region mdToc` (bullet TOC dùng chung `mdListItem..3` theo thụt, số vàng `mdTocNum` toàn cục), `syn sync minlines=1 maxlines=10` thay 120/360 -> không quét ngược 120 dòng mỗi lần vẽ lại; chế độ markdown cũ giữ nguyên. (4) autosave file lớn: `s:AutoSaveIsBig()` (>= `g:autosave_big_bytes` 1MB hoặc >= `g:autosave_big_lines` 5000 dòng) -> các event InsertLeave/BufLeave/WinLeave/TabLeave/FocusLost/CursorHold chỉ HẸN giờ `g:autosave_big_delay` (1500ms, mỗi buffer 1 timer trong `s:autosave_big_timers`), TextChanged cũng hẹn `big_delay`, `VimLeavePre` ghi nốt mọi buffer lớn đang chờ; tắt tối ưu: big_bytes=0 + big_lines=0. (5) `s:HaozIndentLineRefresh()` bỏ qua `IndentLinesReset` khi cửa sổ đã có vạch và shiftwidth không đổi. Kết quả đo local (Vim 9.1, file USB3 35k dòng): StatusIndent 111ms -> 0.03ms; syntax ~6ms -> ~2ms mỗi màn hình.')
     call add(l:L, '  • (v7.304) KHỐI CODE ``` … ``` TRONG NOTE TEXT THUẦN (bạn haozxje yêu cầu 2026-12-15: "md block, chỉ cho code thôi"): `syntax/md.vim` — khối FENCE (`syn region mdPreCode matchgroup=mdFence`) + include theo ngôn ngữ được đưa ra NGOÀI nhánh markdown để DÙNG CHUNG cả 2 chế độ. Chế độ text thuần (`0 Contents`) nay tô được khối ```[ngôn ngữ] … ```: dòng mở/đóng CAM, bên trong theo cluster ngôn ngữ (`g:md_fenced_languages`) hoặc `mdPreCode` trắng nếu không ghi tên. Sync trong chế độ text thuần chọn động: `search(''```'', ''nw'') > 0` -> minlines=120 maxlines=360 (như markdown), không có fence -> minlines=1 maxlines=10 (giữ hiệu năng v7.303). `plain_md_check.py` bỏ qua nội dung trong khối ``` và kiểm fence thụt cột nội dung, closing khớp thụt, fence chưa đóng; `style/plain_md_style.md` 2.7, `plain_md_sample.md`, README §16.6 + checklist, `temp/vault2txt.py` (giữ lại fence + tên ngôn ngữ khi convert; fence toàn bảng markdown vẫn thành bảng text như cũ) đã cập nhật.')
     call add(l:L, '  • (v7.305) WINLIST MẶC ĐỊNH ĐÓNG + TOGGLE RIÊNG TỪNG TAB (bạn haozxje yêu cầu 2026-12-16): `g:winlist_always` mặc định 1 -> 0 (không tự mở lúc khởi động, không dựng panel ở tab mới); trạng thái bật/tắt lưu ở biến tab-local `t:winlist_on` (helpers `s:WinListTabState()`/`s:WinListTabSet()` thay dict theo số tab `g:winlist_tab_open` cũ — tab đóng/di chuyển vẫn đúng). `CombinedPanelToggle()` KHÔNG còn đổi `g:winlist_enabled` (tắt ở tab này không ảnh hưởng tab khác); `CombinedPanelOpen()` đặt tab ON, `CombinedPanelClose()` đặt tab OFF; `WinListOnTabNew()` đặt tab mới OFF; `WinListOnTabEnter()`/`EnsureWinListInTab()` chỉ làm việc khi tab đó ON (hoặc `g:winlist_always = 1` kiểu cũ); `WinListOnTabLeave()` đồng bộ OFF nếu panel đã bị đóng tay. NERDTree: `PanelOpenWithNERDTree()` chỉ mở kèm WinList khi tab ON (hoặc always=1) — không tự bật WinList. Bỏ auto-open WinList ở session restore `s:BuildTabFromSnapshot()`, `ReopenLastClosedTab()` và restore tab đóng — tab dựng lại mặc định đóng. `s:StartupWinList()` chỉ chạy khi `g:winlist_always = 1` (đã sửa guard). Test headless: toggle tab1 không ảnh hưởng tab2/tab3; tabnew OFF; NERDTree bật/tắt không mở WinList khi tab OFF, giữ WinList khi tab ON; BuildTabFromSnapshot/WinListOpen/WinListClose đúng.')
+    call add(l:L, '  • (v7.306) WINLIST BẬT LẠI THEO MẶC ĐỊNH (bạn haozxje yêu cầu 2026-12-16: "không quen khi thiếu winlist -> bật nó lên từ ban đầu"): thêm `g:winlist_default_on` mặc định 1; `s:WinListTabState()` trả `gettabvar(t, ''winlist_on'', g:winlist_default_on)` -> tab chưa có cờ coi là ON; `WinListOnTabNew()` đặt tab mới = `g:winlist_default_on` (1); `s:StartupWinList()` mở panel lúc khởi động khi tab đang ON (không cần `g:winlist_always=1`). GIỮ nguyên tính năng toggle riêng từng tab của v7.305: `wl` tắt ở tab nào thì tab đó về OFF (`t:winlist_on=0`) và không tự mở lại khi quay lại tab; tab khác/tab mới vẫn ON; NERDTree mở kèm WinList nếu tab đang ON. Muốn quay lại mặc định đóng như v7.305: `let g:winlist_default_on = 0`.')
     call add(l:L, '  • THEO LINK NỘI BỘ: đặt con trỏ lên `[text](#anchor)` (bảng Contents) rồi `<C-]>` hoặc DOUBLE-CLICK -> nhảy tới tiêu đề có slug khớp (GitHub-style, giữ dấu tiếng Việt; không khớp chính xác thì so lần 2 sau khi bỏ dấu cả hai phía; vẫn không khớp thì so TIỀN TỐ, và anchor `%xx` được giải mã). Tiêu đề thụt lề bao nhiêu cũng được. Link không nằm dưới con trỏ mà dòng chỉ có 1 link thì vẫn nhảy.  Nhảy xong TỰ VỀ NORMAL (double-click không để lại Visual mode). Lệnh: `:MdLink`.  (`:MdSyn` = soi nhóm syntax/màu dưới con trỏ) (FOLD của .md xem mục ▶ FOLDING)')
     call add(l:L, '  • `noautoread` — KHÔNG tự nạp lại file khi file đổi trên đĩa (NFS lệch giờ làm Vim tưởng file đổi liên tục -> tự reload, MẤT dòng chưa ghi, con trỏ nhảy).  Muốn nạp lại: `:e` (hoặc `:e!`). `FileChangedShell` chặn nạp lại nếu buffer còn thay đổi chưa ghi.')
     call add(l:L, '  • SWAP FILE: vẫn bật (lưới an toàn cho auto-save), nhưng dồn về `~/.vim/swp/` — không rải *.swp trong cây source')
@@ -6178,17 +6179,17 @@ function! s:VimrcManualContent() abort
     call add(l:L, '  • Chẩn đoán: `:ClosedInfo` in 2 ngăn xếp (tab/file) + Tab-ID các tab đang mở + restore_log (lịch sử push/pop từng lần) Mỗi lần Ctrl-Shift-T cũng tự báo nó đã khôi phục cái gì, ở tab nào, vị trí nào, rộng bao nhiêu không mở được cũng được nêu tên. Đặt g:tab_restore_debug=1 để in snapshot (index/dir/active/danh sách file) khi restore.')
     call add(l:L, '')
 
-    call add(l:L, '▶ SIDE PANEL — WinList (toggle RIÊNG từng tab, mặc định ĐÓNG) + NERDTree (on demand)')
+    call add(l:L, '▶ SIDE PANEL — WinList (mặc định BẬT, toggle RIÊNG từng tab) + NERDTree (on demand)')
     call add(l:L, '  • STATUSLINE của panel WinList (v7.235): có nhãn `[winlist]` ngay trước `Tabs …` -> `[winlist] Tabs [1][2] … 1/3`, phân biệt với statusline của panel terminal (`【termlist】 n:mới · r:đổi tên · d:đóng · q:ẩn`).')
     call add(l:L, '  • Độ rộng (v7.153): NERDTree | WinList | code là BA CỘT RIÊNG. WinList luôn `g:winlist_width = 50` (15..60 = `g:winlist_min_width`..`g:winlist_max_width`, <= nửa màn hình); NERDTree luôn `g:NERDTreeWinSize = 78` (<= columns-20). `s:ColumnWidth()` = cỡ WinList, `s:NERDTreeColumnWidth()` = cỡ NERDTree. `s:WinListEnforceWidth()` CHỈ quản WinList, không bao giờ resize NERDTree -> kéo cột nào cũng không bị giành nhau.')
     call add(l:L, '  • REFRESH (v7.156): panel CHỈ dựng lại khi con trỏ ở CỬA SỔ CODE — `s:RefreshPanelsSoon()` gọi cả WinList và `:NERDTreeRefreshRoot`, tối đa 1 lần/300ms. Đứng ở panel (đang kéo vạch chia) thì không refresh. Header dài hơn bề ngang được CẮT BỚT, không wrap.')
     call add(l:L, '  • TRẠNG THÁI FILE CẬP NHẬT TỨC THÌ (v7.221): `TextChanged`, `TextChangedI`, `InsertLeave` -> `s:WinListStatusSoon()` hẹn 120ms (`g:winlist_status_ms`) rồi `WinListRefreshStatus()` CHỈ dựng lại nội dung panel (không đụng bề ngang, không refresh NERDTree, không đổi cửa sổ). Nội dung y hệt thì BỎ QUA (so `b:winlist_rendered`) nên không nháy, không tốn CPU.')
     call add(l:L, '  • DẤU `[+]` HIỆN NGAY KHI ĐANG INSERT (v7.224): `TextChangedI` -> `s:WinListPatchInInsert()` hẹn `g:winlist_patch_insert_ms` (mặc định 250ms, dài hơn 120ms vì đường này dựng lại cả danh sách) rồi ghi THẲNG vào buffer panel bằng `setbufline()` — KHÔNG `wincmd` sang panel, nên không cắt phiên gõ, con trỏ không nhảy, không đụng bề ngang/NERDTree. Chỉ ghi những dòng thật sự khác, và chỉ khi số dòng panel không đổi (mở/đóng buffer thì để đường refresh đầy đủ lo). Visual/Select/Replace vẫn hoãn tới `InsertLeave`; Vim < 8.1 (không có `setbufline()`) cũng giữ hành vi cũ. Tắt hẳn: `let g:winlist_patch_insert = 0`; đổi nhịp: `let g:winlist_patch_insert_ms = 400`.')
-    call add(l:L, '  • WinList (v7.305) MẶC ĐỊNH ĐÓNG — bật/tắt RIÊNG từng tab bằng `wl`/`:WinList` (trạng thái `t:winlist_on`); tab mới OFF; NERDTree/terminal/session-restore/Ctrl-Shift-T không tự bật; khi bật thì hiện ở cột trái, full height Dòng tiêu đề `=== Tab N  [x split] ===...` được ĐỆM `=` cho vừa ĐÚNG bề ngang panel; Tab-ID (trước đây nối sau dấu `§`) không còn in ra nữa -> không bị wrap thành dòng `====` thừa. Panel WRAP (`wrap linebreak`): tên test/file dài thì xuống dòng, không bị cắt cụt ở mép panel.  Dòng active được đệm space tới textw-1 nên nền xanh phủ kín hàng mà không tràn.')
+    call add(l:L, '  • WinList (v7.306) MẶC ĐỊNH BẬT lại (`g:winlist_default_on = 1`) — mở panel lúc khởi động, tab mới cũng ON; bật/tắt RIÊNG từng tab bằng `wl`/`:WinList` (trạng thái `t:winlist_on`): tắt ở tab nào thì chỉ tab đó OFF, không tự mở lại khi quay lại; đặt `let g:winlist_default_on = 0` nếu muốn mặc định đóng như v7.305. Khi bật hiện ở cột trái, full height Dòng tiêu đề `=== Tab N  [x split] ===...` được ĐỆM `=` cho vừa ĐÚNG bề ngang panel; Tab-ID (trước đây nối sau dấu `§`) không còn in ra nữa -> không bị wrap thành dòng `====` thừa. Panel WRAP (`wrap linebreak`): tên test/file dài thì xuống dòng, không bị cắt cụt ở mép panel.  Dòng active được đệm space tới textw-1 nên nền xanh phủ kín hàng mà không tràn.')
     call add(l:L, '  • ĐƯỜNG DẪN dưới mỗi tên file: mặc định RÚT GỌN còn 5 thành phần cuối (`…/trunk/verification/switch/tests/phase_soc`). Muốn hiện ĐẦY ĐỦ (file + đường dẫn, `~` thay cho $HOME): let g:winlist_full_path = 1     (mặc định 0) Panel wrap nên đường dẫn dài tự xuống dòng, không bị cắt.')
     call add(l:L, '  • TERMINAL MANG SỐ `0`, ĐỨNG ĐẦU KHỐI TAB (v7.264): `> 0: [terminal]` + dòng `(shell)` in TRƯỚC file, các file vẫn đánh số `1`, `2`, `3`… như cũ (v7.263: terminal chen vào cuối và ăn mất số `2`, `3`). Vì mỗi tab chỉ mở được MỘT cửa sổ terminal (dải terminal là một hàng ngang) nên terminal không chiếm số của file, và cũng KHÔNG tính vào `[N splits]` trên header — `[1 split]` = đúng 1 file dù panel liệt kê cả terminal. `Enter`/double-click vào dòng `0: [terminal]` vẫn nhảy sang cửa sổ terminal (nhánh riêng ở đầu `WinListJump()`).')
-    call add(l:L, '  • (v7.305) `wl` (hoặc <leader>w) Bật/tắt WinList cho RIÊNG TAB HIỆN TẠI (bạn haozxje yêu cầu 2026-12-16): trạng thái lưu ở biến tab-local `t:winlist_on` — bật ở tab này KHÔNG làm tab khác bật, tắt ở tab này KHÔNG tắt tab khác. Tab mới mặc định ĐÓNG; `q`/`:WinListClose`/`wl` đóng panel cũng đặt tab đó về OFF.')
-    call add(l:L, '     MẶC ĐỊNH KHỞI ĐỘNG: WinList ĐÓNG (`g:winlist_always = 0`); `WinListOnTabEnter()`/`s:EnsureWinListInTab()` chỉ dựng lại panel nếu tab đó đang ON; NERDTree (`Ctrl-B`/`PanelOpenWithNERDTree`) chỉ mở kèm WinList khi tab đang ON, KHÔNG tự bật WinList; terminal, session-restore (`<F2>`), Ctrl-Shift-T (reopen tab/file) cũng KHÔNG tự bật. Kiểu cũ "tab nào cũng có panel": `let g:winlist_always = 1`. Công tắc tổng `g:winlist_enabled = 0` vẫn tắt hẳn mọi tính năng WinList.')
+    call add(l:L, '  • `wl` (hoặc <leader>w) Bật/tắt WinList cho RIÊNG TAB HIỆN TẠI (v7.305, mặc định BẬT từ v7.306): trạng thái lưu ở biến tab-local `t:winlist_on` — bật ở tab này KHÔNG làm tab khác bật, tắt ở tab này KHÔNG tắt tab khác. Tab mới = `g:winlist_default_on` (mặc định 1 = ON); `q`/`:WinListClose`/`wl` đóng panel cũng đặt tab đó về OFF.')
+    call add(l:L, '     MẶC ĐỊNH KHỞI ĐỘNG (v7.306): WinList BẬT (`g:winlist_default_on = 1`; `g:winlist_always = 0`); `s:StartupWinList()` mở panel lúc VimEnter; `WinListOnTabEnter()`/`s:EnsureWinListInTab()` dựng panel cho tab đang ON (mặc định ON, trừ tab đã bị toggle OFF); NERDTree (`Ctrl-B`/`PanelOpenWithNERDTree`) mở kèm WinList khi tab đang ON; tab đã OFF thì NERDTree mở một mình. `let g:winlist_default_on = 0` = mặc định đóng như v7.305; `let g:winlist_always = 1` = kiểu cũ bỏ qua toggle; `g:winlist_enabled = 0` = tắt hẳn mọi tính năng WinList.')
     call add(l:L, '     ĐI ĐÔI với panel TERMLIST (v7.241): CombinedPanelClose() gọi s:TermListHide(), CombinedPanelOpen() dựng lại panel termlist dưới WinList rồi trả focus về cửa sổ cũ; không có WinList thì s:TermListAttach() KHÔNG tạo panel (không còn cột lẻ).')
     call add(l:L, '  • BUG ĐÃ SỬA (v7.121) - Enter/double-click KHÔNG nhảy: `WinListJump()` cần `b:winlist_hdr_tids` để biết dòng header thuộc tab nào, nhưng biến này CHỈ được set trong `s:WinListRefresh()`; panel thực tế dựng bằng `WinListRefreshAllTabs()` (đường chạy ở gần như mọi event) -> `b:winlist_hdr_tids` rỗng -> tab-id = "" -> `real_tab = -1` -> hàm `echo "tab no longer exists"` rồi return, không nhảy gì. Vá: set `b:winlist_hdr_tids` ở CẢ HAI đường render + fallback lấy số tab in trên header (`=== Tab N`) khi map rỗng.')
     call add(l:L, '  • `Ctrl-B`        Bật/tắt NERDTree. NERDTree mở ra ở NỬA DƯỚI của cột trái (WinList giữ nửa trên). Nếu tab đang bật WinList thì WinList giữ nguyên (NERDTree ở nửa dưới cột trái, v7.153); nếu tab đang TẮT WinList thì NERDTree mở MỘT MÌNH (v7.305 — không tự bật WinList). Con trỏ nhảy vào NERDTree, tắt thì trả về cửa sổ code.')
