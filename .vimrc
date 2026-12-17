@@ -1,6 +1,6 @@
 " ╔══════════════════════════════════════════════════════════════════════════╗
 " ║  Author   : haozxje                                                      ║
-" ║  Version  : 7.307                                                        ║
+" ║  Version  : 7.309                                                        ║
 " ║  Modified : 2026-12-16                                                   ║
 " ║  Desc     : Personal GVIM configuration — themes, keymaps, WinList       ║
 " ║             (always-on) + on-demand NERDTree, statusline with            ║
@@ -2895,113 +2895,93 @@ endfunction
 " a:0 > 0 && a:1 -> KHÔNG chụp snapshot layout (dùng cho đường cập nhật `[+]`
 " trong Insert mode: snapshot duyệt mọi tab/cửa sổ, không cần cho việc đó).
 function! WinListBuildAllTabLines(...) abort
+    " a:0 > 0 && a:1 -> KHÔNG chụp snapshot layout (dùng cho đường cập nhật `[+]`
+    " trong Insert mode: snapshot duyệt mọi tab/cửa sổ, không cần cho việc đó).
     let l:nosnap  = a:0 > 0 && a:1
     let l:cur_tab = tabpagenr()
+    let l:active_buf = s:CurrentContentBuf()
     let l:lines   = []
     let l:textw   = s:WinListTextWidth()
     let s:winlist_hdr_tids = {}
 
+    " (v7.309) NỘI DUNG GỌN: KHÔNG còn header Tab, KHÔNG còn dấu `>` nhìn thấy,
+    " KHÔNG hiện terminal. Gom toàn bộ file đang mở (mọi tab/split) theo THƯ MỤC
+    " CHUNG: mỗi thư mục 1 dòng heading đường dẫn rồi các file của nó bên dưới,
+    " đánh số 1..k trong từng thư mục. File đang active (tab hiện tại) được đánh
+    " dấu nội bộ `>` (ẩn bằng conceal -> hiện thành space) + nền xanh WinListActive.
+    let l:nopath_lines = []
+    let l:nopath_idx   = 0
+    let l:grp_order = []
+    let l:grp_lines = {}
+    let l:grp_disp  = {}
+    let l:grp_idx   = {}
+
     for l:t in range(1, tabpagenr('$'))
-        call WinListEnsureTabID(l:t)
-        let l:tid = gettabvar(l:t, 'winlist_tab_id', string(l:t))
-
-        let l:wins_in_tab = tabpagebuflist(l:t)
-        let l:split_count = 0
-        for l:bn in l:wins_in_tab
-            if !WinListIsWinList(l:bn) && !WinListIsNERDTree(l:bn)
-                let l:bt = getbufvar(l:bn, '&buftype')
-                if l:bt ==# '' || l:bt ==# 'acwrite'
-                    let l:split_count += 1
-                endif
-            endif
-        endfor
-
-        let l:split_label = l:split_count == 1
-            \ ? '[1 split]'
-            \ : '[' . l:split_count . ' splits]'
-        let l:active_mark = (l:t == l:cur_tab) ? ' ◀' : ''
-        let l:hdr = printf('=== Tab %d  %s%s ', l:t, l:split_label, l:active_mark)
-        let l:pad = l:textw - strwidth(l:hdr)
-        if l:pad > 3
-            let l:hdr .= repeat('=', l:pad)
-        else
-            let l:hdr .= '==='
-        endif
-        " Panel hẹp hơn header: CẮT BỚT thay vì để nó wrap thành 2 dòng
-        " (trước đây kéo panel hẹp lại là header `=== Tab 1 [1 split] ◀ ===`
-        " bị xuống dòng, trông như panel bị lỗi).
-        if strwidth(l:hdr) > l:textw
-            let l:hdr = strcharpart(l:hdr, 0, l:textw)
-        endif
-        let s:winlist_hdr_tids[len(l:lines) + 1] = l:tid
-        call add(l:lines, l:hdr)
-
-        if l:t == l:cur_tab
-            let l:active_buf = s:CurrentContentBuf()
-        else
-            let l:active_buf = get(g:winlist_last_active, l:t, -1)
-        endif
-
-        " (v7.264) TERMINAL đứng ĐẦU khối tab và mang số `0`; file đánh số 1..N.
-        " Mỗi tab chỉ mở được MỘT cửa sổ terminal (dải terminal là một hàng
-        " ngang) nên terminal không chiếm số của file — và ở vòng đếm phía trên
-        " nó cũng đã KHÔNG được tính vào `[N splits]`.
-        let l:order = []
-        let l:files = []
-        for l:bn in l:wins_in_tab
+        for l:bn in tabpagebuflist(l:t)
             if WinListIsWinList(l:bn) || WinListIsNERDTree(l:bn)
                 continue
             endif
-            if getbufvar(l:bn, '&buftype') ==# 'terminal'
-                call add(l:order, l:bn)
-            else
-                call add(l:files, l:bn)
+            let l:bt = getbufvar(l:bn, '&buftype')
+            if l:bt ==# 'terminal' || (l:bt !=# '' && l:bt !=# 'acwrite')
+                continue
             endif
-        endfor
-        let l:order += l:files
-
-        let l:display_idx = 0
-
-        for l:bn in l:order
-            let l:is_term  = getbufvar(l:bn, '&buftype') ==# 'terminal'
-            " terminal luôn là `0`; file đếm tiếp 1, 2, 3…
-            let l:display_idx = l:is_term ? 0 : (l:display_idx + 1)
 
             let l:fullpath = bufname(l:bn)
-            let l:fname    = l:is_term ? '[terminal]'
-                           \ : (l:fullpath ==# '' ? '[No Name]'
-                           \ : fnamemodify(l:fullpath, ':t'))
-            let l:mod      = (l:is_term || !getbufvar(l:bn, '&modified'))
-                           \ ? '' : ' [+]'
-            let l:prefix   = (l:t == l:cur_tab
-                           \ && l:bn == l:active_buf) ? '> ' : '  '
+            let l:fname    = l:fullpath ==# '' ? '[No Name]'
+                           \ : fnamemodify(l:fullpath, ':t')
+            let l:mod      = getbufvar(l:bn, '&modified') ? ' [+]' : ''
+            let l:is_active = (l:t == l:cur_tab && l:bn == l:active_buf)
+            let l:prefix   = l:is_active ? '> ' : '  '
 
+            if l:fullpath ==# ''
+                let l:nopath_idx += 1
+                let l:entry = printf('%s%d: %s%s',
+                    \ l:prefix, l:nopath_idx, l:fname, l:mod)
+                if l:is_active
+                    let l:e2 = l:entry
+                    let l:pad = l:textw - 1 - strwidth(l:e2)
+                    if l:pad > 0
+                        let l:e2 .= repeat(' ', l:pad)
+                    endif
+                    let l:entry = l:e2
+                endif
+                call add(l:nopath_lines, l:entry)
+                continue
+            endif
+
+            let l:abspath = fnamemodify(l:fullpath, ':p')
+            let l:dirpath = fnamemodify(l:abspath, ':h')
+            let l:key = l:dirpath
+            if get(g:, 'winlist_full_path', 0)
+                let l:disp = fnamemodify(l:dirpath, ':~')
+            else
+                let l:disp = WinListShortPath(l:dirpath)
+            endif
+            if !has_key(l:grp_lines, l:key)
+                let l:grp_lines[l:key] = []
+                let l:grp_disp[l:key]  = l:disp
+                let l:grp_idx[l:key]   = 0
+                call add(l:grp_order, l:key)
+            endif
+            let l:grp_idx[l:key] += 1
             let l:entry = printf('%s%d: %s%s',
-                \ l:prefix, l:display_idx, l:fname, l:mod)
-
-            if l:prefix ==# '> '
+                \ l:prefix, l:grp_idx[l:key], l:fname, l:mod)
+            if l:is_active
                 let l:pad = l:textw - 1 - strwidth(l:entry)
                 if l:pad > 0
                     let l:entry .= repeat(' ', l:pad)
                 endif
             endif
-
-            call add(l:lines, l:entry)
-
-            if l:is_term
-                call add(l:lines, '     (shell)')
-            elseif l:fullpath !=# ''
-                let l:abspath = fnamemodify(l:fullpath, ':p')
-                if get(g:, 'winlist_full_path', 0)
-                    call add(l:lines, '     ' . fnamemodify(l:abspath, ':~'))
-                else
-                    let l:dirpath = fnamemodify(l:abspath, ':h')
-                    call add(l:lines, '     ' . WinListShortPath(l:dirpath))
-                endif
-            else
-                call add(l:lines, '     -')
-            endif
+            call add(l:grp_lines[l:key], l:entry)
         endfor
+    endfor
+
+    for l:e in l:nopath_lines
+        call add(l:lines, l:e)
+    endfor
+    for l:k in l:grp_order
+        call add(l:lines, l:grp_disp[l:k])
+        call extend(l:lines, l:grp_lines[l:k])
     endfor
 
     if !l:nosnap
@@ -3011,6 +2991,25 @@ function! WinListBuildAllTabLines(...) abort
     return l:lines
 endfunction
 
+function! s:WinListTotalFiles() abort
+    " (v7.308) Tổng số file đang mở (mọi tab + mọi split), KHÔNG tính panel
+    " WinList/NERDTree và terminal.
+    let l:n = 0
+    for l:t in range(1, tabpagenr('$'))
+        for l:bn in tabpagebuflist(l:t)
+            if WinListIsWinList(l:bn) || WinListIsNERDTree(l:bn)
+                continue
+            endif
+            let l:bt = getbufvar(l:bn, '&buftype')
+            if l:bt ==# 'terminal' || (l:bt !=# '' && l:bt !=# 'acwrite')
+                continue
+            endif
+            let l:n += 1
+        endfor
+    endfor
+    return l:n
+endfunction
+
 function! WinListStatusLine() abort
     " KHÔNG nhúng `%#nhóm#` (v7.251): để Vim tự tô `StatusLine` cho cửa sổ đang
     " focus và `StatusLineNC` cho cửa sổ khác — y hệt statusline của cửa sổ
@@ -3018,7 +3017,9 @@ function! WinListStatusLine() abort
     let l:cur   = tabpagenr()
     let l:total = tabpagenr('$')
 
-    let l:out = ' [winlist] Tabs '
+    " (v7.308) hiện TỔNG FILE ĐANG MỞ ngay sau nhãn (panel rộng 36 cột vẫn thấy
+    " được dù nhiều tab); danh sách tab và vị trí tab/total giữ nguyên.
+    let l:out = ' [winlist] ' . s:WinListTotalFiles() . ' files  Tabs '
 
     for l:t in range(1, l:total)
         let l:out .= (l:t == l:cur) ? '[' . l:t . ']' : ' ' . l:t . ' '
@@ -3092,14 +3093,17 @@ function! WinListApplySyntax() abort
 
     syntax match WinListActive     /^>.*$/
         \ contains=WinListActiveMark,WinListActiveNum,WinListActiveMod
-    syntax match WinListActiveMark /^>/              contained
+    " (v7.309) dấu `>` của dòng active chỉ là marker nội bộ -> conceal thành
+    " space để hiển thị giống hệt dòng thường, chỉ khác NỀN XANH của WinListActive
+    syntax match WinListActiveMark /^>/              contained conceal cchar= 
     syntax match WinListActiveNum  /\d\+:/           contained
     syntax match WinListActiveMod  /\[+\]/           contained
     syntax match WinListNumber     /\d\+:/           contained
     syntax match WinListNumber     /^\s\+\d\+:/
     syntax match WinListModified   /\[+\]/
     syntax match WinListSpecial    /\[[^\]+]\+\]/
-    syntax match WinListPath       /^\s\+[…\/].*/
+    " (v7.308) heading thư mục nằm CỘT 0 (trên các file của nó)
+    syntax match WinListPath       /^[…\/~].*/
     " Tên TERMINAL trong WinList = hồng sakura (thay cho màu xám/trắng mặc định).
     " Khai báo SAU các rule trên để thắng ở cùng cột bắt đầu; dòng đang active
     " dùng nhóm riêng để vẫn giữ nền xanh của WinListActive.
@@ -3751,8 +3755,32 @@ function! WinListMouseJump() abort
 endfunction
 
 function! s:WinListEntryLine(lnum) abort
-    let l:n = a:lnum
-    while l:n > 1 && getline(l:n) !~# '^[> ]*\d\+:' && l:n > a:lnum - 3
+    " (v7.308) Layout mới: heading thư mục nằm TRÊN các entry. Click vào dòng
+    " entry -> chính nó; click vào heading thư mục -> entry ĐẦU TIÊN bên dưới.
+    let l:l = getline(a:lnum)
+    if l:l =~# '^[> ]*\d\+:'
+        return a:lnum
+    endif
+    if l:l =~# '^=== Tab ' || l:l =~# '^\s*$'
+        return 0
+    endif
+    if l:l =~# '^[…\/~]'
+        let l:n = a:lnum + 1
+        while l:n <= line('$') && l:n <= a:lnum + 30
+            let l:s = getline(l:n)
+            if l:s =~# '^[> ]*\d\+:'
+                return l:n
+            endif
+            if l:s =~# '^=== Tab ' || l:s =~# '^[…\/~]' || l:s =~# '^\s*$'
+                break
+            endif
+            let l:n += 1
+        endwhile
+        return 0
+    endif
+    " fallback cũ: dòng entry ngay phía trên (layout cũ)
+    let l:n = a:lnum - 1
+    while l:n > 0 && getline(l:n) !~# '^[> ]*\d\+:' && l:n > a:lnum - 3
         let l:n -= 1
     endwhile
     return getline(l:n) =~# '^[> ]*\d\+:' ? l:n : 0
@@ -3869,9 +3897,20 @@ function! s:WinListEntryName(lnum) abort
 endfunction
 
 function! s:WinListEntryDir(lnum) abort
-    let l:dir = matchstr(getline(a:lnum + 1), '^\s\+\zs\S.*$')
-    let l:dir = substitute(l:dir, '\s\+$', '', '')
-    return l:dir ==# '-' ? '' : l:dir
+    " (v7.308) Heading thư mục nằm PHÍA TRÊN entry (gom nhóm theo thư mục):
+    " lùi lên tìm dòng heading thư mục gần nhất, dừng ở header tab.
+    let l:n = a:lnum - 1
+    while l:n > 0
+        let l:s = getline(l:n)
+        if l:s =~# '^=== Tab '
+            return ''
+        endif
+        if l:s =~# '^[…\/~]'
+            return substitute(l:s, '\s\+$', '', '')
+        endif
+        let l:n -= 1
+    endwhile
+    return ''
 endfunction
 
 function! s:WinListBestBuffer(name, dir) abort
@@ -3880,7 +3919,9 @@ function! s:WinListBestBuffer(name, dir) abort
     endif
 
     let l:tail = substitute(a:dir, '^…/*', '', '')
-    if l:tail =~# '^~/'
+    " (v7.308) "~" trong regex Vim là chuỗi thay thế trước đó -> phải escape
+    " \~ mới là ký tự tilde; thiếu escape gây E33 khi chưa có :s nào.
+    if l:tail =~# '^\~/' 
         let l:tail = expand('~') . l:tail[1:]
     endif
     let l:tail = substitute(l:tail, '/\+$', '', '')
@@ -3916,6 +3957,11 @@ function! s:WinListWindowInTab(nr, display_idx) abort
         if WinListIsWinList(l:bn) || WinListIsNERDTree(l:bn)
             continue
         endif
+        " (v7.308) WinList chỉ liệt kê FILE (không hiện terminal) -> đếm số thứ tự
+        " trên panel cũng bỏ qua cửa sổ terminal để display_idx khớp cửa sổ đích.
+        if getbufvar(l:bn, '&buftype') ==# 'terminal'
+            continue
+        endif
         let l:count += 1
         if l:bn != a:nr
             continue
@@ -3933,27 +3979,31 @@ endfunction
 let s:wl_last_target_buf = -1
 
 function! s:WinListGoWindow(nr, prefer_tab, display_idx) abort
-    " Tab ghi trên header TRƯỚC (đó mới là tab mà entry thuộc về), rồi mới
-    " tab hiện tại. Trong tab, chọn đúng CỬA SỔ SPLIT có số thứ tự trùng với
-    " số hiển thị trên panel — không chỉ "file nào chứa buffer này".
+    " (v7.309) WinList phẳng (không header tab) -> tìm cửa sổ chứa buffer a:nr ở
+    " tab hiện tại trước, rồi prefer_tab (nếu có), rồi quét mọi tab còn lại.
     let s:wl_last_target_buf = a:nr
+    let l:curtab = tabpagenr()
+    let l:tabs = []
+    if a:prefer_tab > 0 && a:prefer_tab <= tabpagenr('$') && a:prefer_tab != l:curtab
+        call add(l:tabs, a:prefer_tab)
+    endif
+    call add(l:tabs, l:curtab)
+    for l:t in range(1, tabpagenr('$'))
+        if index(l:tabs, l:t) < 0
+            call add(l:tabs, l:t)
+        endif
+    endfor
 
-    if a:prefer_tab > 0 && a:prefer_tab <= tabpagenr('$') && a:prefer_tab != tabpagenr()
-        let l:cur = tabpagenr()
-        execute 'noautocmd tabnext ' . a:prefer_tab
+    for l:t in l:tabs
+        if l:t != tabpagenr()
+            execute 'noautocmd tabnext ' . l:t
+        endif
         let l:w = s:WinListWindowInTab(a:nr, a:display_idx)
         if l:w != -1
             execute l:w . 'wincmd w'
             return 1
         endif
-        execute 'noautocmd tabnext ' . l:cur
-    endif
-
-    let l:w = s:WinListWindowInTab(a:nr, a:display_idx)
-    if l:w != -1
-        execute l:w . 'wincmd w'
-        return 1
-    endif
+    endfor
     let s:wl_last_target_buf = -1
     return 0
 endfunction
@@ -4002,85 +4052,21 @@ function! s:WinListReassertTick(...) abort
 endfunction
 
 function! WinListJump() abort
-    " dòng `[terminal]` -> nhảy tới cửa sổ terminal trong tab này
-    " (v7.264: terminal mang số `0` và đứng đầu khối tab; `\d\+` khớp cả `0`)
-    if getline('.') =~# '\d\+: \[terminal\]'
-        for l:i in range(1, winnr('$'))
-            if getbufvar(winbufnr(l:i), '&buftype') ==# 'terminal'
-                execute 'noautocmd ' . l:i . 'wincmd w'
-                return
-            endif
-        endfor
-        echo 'Terminal khong hien trong tab nay.'
+    " (v7.309) WinList phẳng, gom theo thư mục: entry cho tên file, heading thư
+    " mục phía trên cho đường dẫn; tìm buffer theo tên+đường dẫn rồi quét mọi
+    " tab/cửa sổ để nhảy đúng chỗ.
+    let l:line = getline('.')
+    if l:line !~# '^[> ]*\d\+:'
         return
     endif
-
-    let l:line = getline('.')
-    let l:m    = matchlist(l:line, '^[> ]*\(\d\+\):')
-    if empty(l:m) | return | endif
-    let l:display_idx = str2nr(l:m[1])
-
-    let l:header_tid = ''
-    let l:header_tab = -1
-    let l:tids = get(b:, 'winlist_hdr_tids', {})
-    for l:lnum in range(1, line('.'))
-        let l:h = matchlist(getline(l:lnum), '^=== Tab \(\d\+\)')
-        if !empty(l:h)
-            let l:header_tab = str2nr(l:h[1])
-            let l:header_tid = get(l:tids, l:lnum, '')
-        endif
-    endfor
-
-    " Ưu tiên tìm cửa sổ THEO TÊN FILE + ĐUÔI ĐƯỜNG DẪN (ổn định, không lệ
-    " thuộc thứ tự cửa sổ hay việc panel đã được dựng lại giữa chừng):
-    " dòng entry cho tên file, dòng ngay dưới cho đường dẫn thư mục.
     if s:WinListFocusEntry(s:WinListEntryName(line('.')),
-        \ s:WinListEntryDir(line('.')), l:header_tab, l:display_idx)
+        \ s:WinListEntryDir(line('.')), -1, 0)
         " Không dựng lại panel ngay: giữ yên 0.8s để cú nhảy không bị lag
         " (trên NFS, WinListRefreshAllTabs rất đắt).
         call s:WinListGoQuiet()
         return
     endif
-
-    let l:real_tab = -1
-    if l:header_tid !=# ''
-        let l:real_tab = WinListFindTabByID(l:header_tid)
-    endif
-
-    " Fallback: b:winlist_hdr_tids có thể chưa có (panel vừa dựng bằng
-    " WinListRefreshAllTabs trước bản vá) -> dùng số tab in trên header.
-    if l:real_tab == -1 && l:header_tab > 0 && l:header_tab <= tabpagenr('$')
-        let l:real_tab = l:header_tab
-    endif
-
-    if l:real_tab == -1
-        echo "WinList: tab no longer exists."
-        return
-    endif
-
-    if l:real_tab != tabpagenr()
-        execute 'tabnext ' . l:real_tab
-    endif
-
-    let l:count    = 0
-    let l:real_win = -1
-    for l:i in range(1, winnr('$'))
-        let l:bn = winbufnr(l:i)
-        if WinListIsWinList(l:bn) || WinListIsNERDTree(l:bn)
-            continue
-        endif
-        let l:count += 1
-        if l:count == l:display_idx
-            let l:real_win = l:i
-            break
-        endif
-    endfor
-
-    if l:real_win != -1
-        let s:wl_last_target_buf = winbufnr(l:real_win)
-        execute l:real_win . 'wincmd w'
-        call s:WinListGoQuiet()
-    endif
+    echo 'WinList: file not found'
 endfunction
 
 function! WinListOpen() abort
@@ -6115,6 +6101,8 @@ function! s:VimrcManualContent() abort
     call add(l:L, '  • (v7.305) WINLIST MẶC ĐỊNH ĐÓNG + TOGGLE RIÊNG TỪNG TAB (bạn haozxje yêu cầu 2026-12-16): `g:winlist_always` mặc định 1 -> 0 (không tự mở lúc khởi động, không dựng panel ở tab mới); trạng thái bật/tắt lưu ở biến tab-local `t:winlist_on` (helpers `s:WinListTabState()`/`s:WinListTabSet()` thay dict theo số tab `g:winlist_tab_open` cũ — tab đóng/di chuyển vẫn đúng). `CombinedPanelToggle()` KHÔNG còn đổi `g:winlist_enabled` (tắt ở tab này không ảnh hưởng tab khác); `CombinedPanelOpen()` đặt tab ON, `CombinedPanelClose()` đặt tab OFF; `WinListOnTabNew()` đặt tab mới OFF; `WinListOnTabEnter()`/`EnsureWinListInTab()` chỉ làm việc khi tab đó ON (hoặc `g:winlist_always = 1` kiểu cũ); `WinListOnTabLeave()` đồng bộ OFF nếu panel đã bị đóng tay. NERDTree: `PanelOpenWithNERDTree()` chỉ mở kèm WinList khi tab ON (hoặc always=1) — không tự bật WinList. Bỏ auto-open WinList ở session restore `s:BuildTabFromSnapshot()`, `ReopenLastClosedTab()` và restore tab đóng — tab dựng lại mặc định đóng. `s:StartupWinList()` chỉ chạy khi `g:winlist_always = 1` (đã sửa guard). Test headless: toggle tab1 không ảnh hưởng tab2/tab3; tabnew OFF; NERDTree bật/tắt không mở WinList khi tab OFF, giữ WinList khi tab ON; BuildTabFromSnapshot/WinListOpen/WinListClose đúng.')
     call add(l:L, '  • (v7.306) WINLIST BẬT LẠI THEO MẶC ĐỊNH (bạn haozxje yêu cầu 2026-12-16: "không quen khi thiếu winlist -> bật nó lên từ ban đầu"): thêm `g:winlist_default_on` mặc định 1; `s:WinListTabState()` trả `gettabvar(t, ''winlist_on'', g:winlist_default_on)` -> tab chưa có cờ coi là ON; `WinListOnTabNew()` đặt tab mới = `g:winlist_default_on` (1); `s:StartupWinList()` mở panel lúc khởi động khi tab đang ON (không cần `g:winlist_always=1`). GIỮ nguyên tính năng toggle riêng từng tab của v7.305: `wl` tắt ở tab nào thì tab đó về OFF (`t:winlist_on=0`) và không tự mở lại khi quay lại tab; tab khác/tab mới vẫn ON; NERDTree mở kèm WinList nếu tab đang ON. Muốn quay lại mặc định đóng như v7.305: `let g:winlist_default_on = 0`.')
     call add(l:L, '  • (v7.307) GIẢM BỀ NGANG WINLIST 50 -> 36 CỘT (bạn haozxje yêu cầu 2026-12-16: "giảm xuống còn 36"): `g:winlist_width = 36` (vẫn trong khoảng 15..60 và <= nửa màn hình). Muốn đổi: sửa `let g:winlist_width`.')
+    call add(l:L, '  • (v7.308) WINLIST NỘI DUNG GỌN — GOM THEO THƯ MỤC, BỎ TERMINAL, STATUSLINE HIỆN TỔNG FILE (bạn haozxje yêu cầu 2026-12-16): `WinListBuildAllTabLines()` chỉ liệt kê FILE của mỗi tab, gom theo thư mục chung: dòng heading đường dẫn (rút gọn / full_path) rồi các file của thư mục đó bên dưới (`N: tên [+]`, active `>`), số N vẫn theo thứ tự cửa sổ; KHÔNG còn dòng `0: [terminal]`/`(shell)`. Sửa parser theo layout mới: `s:WinListEntryDir()` lùi lên tìm heading phía TRÊN; `s:WinListEntryLine()` click heading thư mục -> entry đầu tiên bên dưới; `WinListJump()` bỏ nhánh terminal; `s:WinListWindowInTab()` đếm số thứ tự bỏ cửa sổ terminal; `WinListApplySyntax()` WinListPath khớp dòng cột 0 (thay `^\s\+[…/]`). Thêm `s:WinListTotalFiles()` và `WinListStatusLine()` hiện `<N> files · tab/total` ở cuối statusline panel. Sửa bug regex cũ `^~/` -> `^\~/` trong `s:WinListBestBuffer()` (Vim coi `~` là chuỗi thay thế trước đó -> E33 khi chưa có :s, làm nhảy từ WinList lỗi).')
+    call add(l:L, '  • (v7.309) WINLIST PHẲNG — BỎ HEADER TAB, BỎ DẤU `>` HIỂN THỊ, HIGHLIGHT FILE HIỆN TẠI (bạn haozxje yêu cầu 2026-12-16): `WinListBuildAllTabLines()` duyệt mọi tab/cửa sổ, chỉ lấy file (bt rỗng/acwrite; bỏ WinList/NERDTree/terminal/đặc biệt), gom theo thư mục thật (`dirpath`) — dòng heading `…/dir` rồi các file đánh số 1..k TRONG TỪNG THƯ MỤC; KHÔNG in `=== Tab N ===`. File active = `s:CurrentContentBuf()` của tab hiện tại: line có marker nội bộ `> ` (padding đủ bề ngang) + `WinListApplySyntax()` thêm `WinListActiveMark /^>/ contained conceal cchar= ` nên `>` bị ẩn thành space, chỉ còn NỀN XANH của WinListActive + chữ trắng. `s:WinListGoWindow()` đổi thành quét tab hiện tại -> prefer_tab -> mọi tab còn lại; `WinListJump()` bỏ đoạn quét header tab, chỉ parse entry/heading rồi FocusEntry(…, -1, 0). `s:WinListEntryDir()`/`EntryLine()` giữ nguyên từ v7.308. Đã test: phẳng 2 tab/6 file gom 4 thư mục đúng, không còn dòng `=== Tab`, active line conceal [1, " ", 2] + bg #003366, nhảy từ tab 2 sang file ở tab 1 OK.')
     call add(l:L, '  • THEO LINK NỘI BỘ: đặt con trỏ lên `[text](#anchor)` (bảng Contents) rồi `<C-]>` hoặc DOUBLE-CLICK -> nhảy tới tiêu đề có slug khớp (GitHub-style, giữ dấu tiếng Việt; không khớp chính xác thì so lần 2 sau khi bỏ dấu cả hai phía; vẫn không khớp thì so TIỀN TỐ, và anchor `%xx` được giải mã). Tiêu đề thụt lề bao nhiêu cũng được. Link không nằm dưới con trỏ mà dòng chỉ có 1 link thì vẫn nhảy.  Nhảy xong TỰ VỀ NORMAL (double-click không để lại Visual mode). Lệnh: `:MdLink`.  (`:MdSyn` = soi nhóm syntax/màu dưới con trỏ) (FOLD của .md xem mục ▶ FOLDING)')
     call add(l:L, '  • `noautoread` — KHÔNG tự nạp lại file khi file đổi trên đĩa (NFS lệch giờ làm Vim tưởng file đổi liên tục -> tự reload, MẤT dòng chưa ghi, con trỏ nhảy).  Muốn nạp lại: `:e` (hoặc `:e!`). `FileChangedShell` chặn nạp lại nếu buffer còn thay đổi chưa ghi.')
     call add(l:L, '  • SWAP FILE: vẫn bật (lưới an toàn cho auto-save), nhưng dồn về `~/.vim/swp/` — không rải *.swp trong cây source')
@@ -6181,14 +6169,14 @@ function! s:VimrcManualContent() abort
     call add(l:L, '')
 
     call add(l:L, '▶ SIDE PANEL — WinList (mặc định BẬT, toggle RIÊNG từng tab) + NERDTree (on demand)')
-    call add(l:L, '  • STATUSLINE của panel WinList (v7.235): có nhãn `[winlist]` ngay trước `Tabs …` -> `[winlist] Tabs [1][2] … 1/3`, phân biệt với statusline của panel terminal (`【termlist】 n:mới · r:đổi tên · d:đóng · q:ẩn`).')
+    call add(l:L, '  • STATUSLINE của panel WinList (v7.235): có nhãn `[winlist]` ngay trước `Tabs …` -> `[winlist] Tabs [1][2] … 1/3`; (v7.308) cuối statusline hiện TỔNG SỐ FILE ĐANG MỞ ngay sau nhãn: `[winlist] 13 files  Tabs [1][2] … 1/3` (đếm mọi file trong mọi tab/split, bỏ WinList/NERDTree/terminal). Phân biệt với statusline panel terminal (`【termlist】 n:mới · r:đổi tên · d:đóng · q:ẩn`).')
     call add(l:L, '  • Độ rộng (v7.153): NERDTree | WinList | code là BA CỘT RIÊNG. WinList mặc định `g:winlist_width = 36` (v7.307 đổi từ 50 -> 36) (15..60 = `g:winlist_min_width`..`g:winlist_max_width`, <= nửa màn hình); NERDTree luôn `g:NERDTreeWinSize = 78` (<= columns-20). `s:ColumnWidth()` = cỡ WinList, `s:NERDTreeColumnWidth()` = cỡ NERDTree. `s:WinListEnforceWidth()` CHỈ quản WinList, không bao giờ resize NERDTree -> kéo cột nào cũng không bị giành nhau.')
     call add(l:L, '  • REFRESH (v7.156): panel CHỈ dựng lại khi con trỏ ở CỬA SỔ CODE — `s:RefreshPanelsSoon()` gọi cả WinList và `:NERDTreeRefreshRoot`, tối đa 1 lần/300ms. Đứng ở panel (đang kéo vạch chia) thì không refresh. Header dài hơn bề ngang được CẮT BỚT, không wrap.')
     call add(l:L, '  • TRẠNG THÁI FILE CẬP NHẬT TỨC THÌ (v7.221): `TextChanged`, `TextChangedI`, `InsertLeave` -> `s:WinListStatusSoon()` hẹn 120ms (`g:winlist_status_ms`) rồi `WinListRefreshStatus()` CHỈ dựng lại nội dung panel (không đụng bề ngang, không refresh NERDTree, không đổi cửa sổ). Nội dung y hệt thì BỎ QUA (so `b:winlist_rendered`) nên không nháy, không tốn CPU.')
     call add(l:L, '  • DẤU `[+]` HIỆN NGAY KHI ĐANG INSERT (v7.224): `TextChangedI` -> `s:WinListPatchInInsert()` hẹn `g:winlist_patch_insert_ms` (mặc định 250ms, dài hơn 120ms vì đường này dựng lại cả danh sách) rồi ghi THẲNG vào buffer panel bằng `setbufline()` — KHÔNG `wincmd` sang panel, nên không cắt phiên gõ, con trỏ không nhảy, không đụng bề ngang/NERDTree. Chỉ ghi những dòng thật sự khác, và chỉ khi số dòng panel không đổi (mở/đóng buffer thì để đường refresh đầy đủ lo). Visual/Select/Replace vẫn hoãn tới `InsertLeave`; Vim < 8.1 (không có `setbufline()`) cũng giữ hành vi cũ. Tắt hẳn: `let g:winlist_patch_insert = 0`; đổi nhịp: `let g:winlist_patch_insert_ms = 400`.')
     call add(l:L, '  • WinList (v7.306) MẶC ĐỊNH BẬT lại (`g:winlist_default_on = 1`) — mở panel lúc khởi động, tab mới cũng ON; bật/tắt RIÊNG từng tab bằng `wl`/`:WinList` (trạng thái `t:winlist_on`): tắt ở tab nào thì chỉ tab đó OFF, không tự mở lại khi quay lại; đặt `let g:winlist_default_on = 0` nếu muốn mặc định đóng như v7.305. Khi bật hiện ở cột trái, full height Dòng tiêu đề `=== Tab N  [x split] ===...` được ĐỆM `=` cho vừa ĐÚNG bề ngang panel; Tab-ID (trước đây nối sau dấu `§`) không còn in ra nữa -> không bị wrap thành dòng `====` thừa. Panel WRAP (`wrap linebreak`): tên test/file dài thì xuống dòng, không bị cắt cụt ở mép panel.  Dòng active được đệm space tới textw-1 nên nền xanh phủ kín hàng mà không tràn.')
-    call add(l:L, '  • ĐƯỜNG DẪN dưới mỗi tên file: mặc định RÚT GỌN còn 5 thành phần cuối (`…/trunk/verification/switch/tests/phase_soc`). Muốn hiện ĐẦY ĐỦ (file + đường dẫn, `~` thay cho $HOME): let g:winlist_full_path = 1     (mặc định 0) Panel wrap nên đường dẫn dài tự xuống dòng, không bị cắt.')
-    call add(l:L, '  • TERMINAL MANG SỐ `0`, ĐỨNG ĐẦU KHỐI TAB (v7.264): `> 0: [terminal]` + dòng `(shell)` in TRƯỚC file, các file vẫn đánh số `1`, `2`, `3`… như cũ (v7.263: terminal chen vào cuối và ăn mất số `2`, `3`). Vì mỗi tab chỉ mở được MỘT cửa sổ terminal (dải terminal là một hàng ngang) nên terminal không chiếm số của file, và cũng KHÔNG tính vào `[N splits]` trên header — `[1 split]` = đúng 1 file dù panel liệt kê cả terminal. `Enter`/double-click vào dòng `0: [terminal]` vẫn nhảy sang cửa sổ terminal (nhánh riêng ở đầu `WinListJump()`).')
+    call add(l:L, '  • (v7.309) NỘI DUNG WINLIST GỌN HƠN NỮA (bạn haozxje yêu cầu 2026-12-16): BỎ header `=== Tab N [x splits] ===` và BỎ dấu `>` hiển thị — WinList là danh sách PHẲNG gom TOÀN BỘ file đang mở (mọi tab + mọi split) theo THƯ MỤC CHUNG: mỗi thư mục 1 dòng heading đường dẫn (mặc định rút gọn 5 thành phần cuối, vd `…/verification/ipsec2/rt_vip`; `let g:winlist_full_path = 1` để hiện đủ đường dẫn với `~`), bên dưới là các file của thư mục đó đánh số lại từ 1 trong từng thư mục (`1: tên_file [+]`); thứ tự nhóm theo file xuất hiện đầu tiên (tab nhỏ -> lớn, split trái -> phải); bỏ terminal và buffer đặc biệt (chỉ file bt rỗng/acwrite). FILE ĐANG ACTIVE (tab hiện tại + cửa sổ đang đứng) được tô NỀN XANH `WinListActive` + chữ trắng, dấu `>` chỉ là marker nội bộ ẩn bằng `conceal cchar= ` nên hiển thị giống hệt dòng thường. `WinListJump()`/`s:WinListGoWindow()` tìm buffer theo tên + heading thư mục rồi quét mọi tab/cửa sổ để nhảy đúng chỗ (không cần header tab); click heading thư mục vẫn nhảy tới file đầu tiên của nhóm.')
+    call add(l:L, '  • (v7.308) TERMINAL KHÔNG HIỆN TRONG WINLIST nữa (bạn haozxje yêu cầu: khi nào cần sẽ báo sau): không còn dòng `0: [terminal]` / `(shell)`, terminal không tính vào danh sách lẫn `[N splits]`; file vẫn đánh số 1..N theo thứ tự cửa sổ; `WinListJump()` đã bỏ nhánh nhảy terminal. (Thay cho hành vi v7.264: terminal số 0 đứng đầu khối tab.)')
     call add(l:L, '  • `wl` (hoặc <leader>w) Bật/tắt WinList cho RIÊNG TAB HIỆN TẠI (v7.305, mặc định BẬT từ v7.306): trạng thái lưu ở biến tab-local `t:winlist_on` — bật ở tab này KHÔNG làm tab khác bật, tắt ở tab này KHÔNG tắt tab khác. Tab mới = `g:winlist_default_on` (mặc định 1 = ON); `q`/`:WinListClose`/`wl` đóng panel cũng đặt tab đó về OFF.')
     call add(l:L, '     MẶC ĐỊNH KHỞI ĐỘNG (v7.306): WinList BẬT (`g:winlist_default_on = 1`; `g:winlist_always = 0`); `s:StartupWinList()` mở panel lúc VimEnter; `WinListOnTabEnter()`/`s:EnsureWinListInTab()` dựng panel cho tab đang ON (mặc định ON, trừ tab đã bị toggle OFF); NERDTree (`Ctrl-B`/`PanelOpenWithNERDTree`) mở kèm WinList khi tab đang ON; tab đã OFF thì NERDTree mở một mình. `let g:winlist_default_on = 0` = mặc định đóng như v7.305; `let g:winlist_always = 1` = kiểu cũ bỏ qua toggle; `g:winlist_enabled = 0` = tắt hẳn mọi tính năng WinList.')
     call add(l:L, '     ĐI ĐÔI với panel TERMLIST (v7.241): CombinedPanelClose() gọi s:TermListHide(), CombinedPanelOpen() dựng lại panel termlist dưới WinList rồi trả focus về cửa sổ cũ; không có WinList thì s:TermListAttach() KHÔNG tạo panel (không còn cột lẻ).')
