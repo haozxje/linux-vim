@@ -424,10 +424,10 @@ Mở **≤ 30** file thì **im lặng**; mở nhiều file mà **không** dùng 
 
 ## 5. Panel trái — WinList + NERDTree
 
-- **WinList** (v7.306) **mặc định BẬT** trở lại (`g:winlist_default_on = 1`): mở panel lúc khởi động, tab mới cũng ON; vẫn bật/tắt **riêng từng tab** bằng `wl` (trạng thái `t:winlist_on` của tab): bật ở tab này không làm tab khác bật, tắt ở tab này không tắt tab khác và không tự mở lại khi quay lại tab đó. Muốn quay lại mặc định đóng (như v7.305): `let g:winlist_default_on = 0`. Khi bật, panel hiện ở cột trái, liệt kê **mọi tab** và các file trong tab đó (dấu `>` = cửa sổ đang active), kích thước mặc định **50 cột** (`g:winlist_width`, 15–60).
+- **WinList** (v7.306) **mặc định BẬT** trở lại (`g:winlist_default_on = 1`): mở panel lúc khởi động, tab mới cũng ON; vẫn bật/tắt **riêng từng tab** bằng `wl` (trạng thái `t:winlist_on` của tab): bật ở tab này không làm tab khác bật, tắt ở tab này không tắt tab khác và không tự mở lại khi quay lại tab đó. Muốn quay lại mặc định đóng (như v7.305): `let g:winlist_default_on = 0`. Khi bật, panel hiện ở cột trái, rộng mặc định **36 cột** (`g:winlist_width`, 15–60). Nội dung (v7.309): **danh sách phẳng** mọi file đang mở ở mọi tab/split, **gom theo thư mục chung** (dòng heading đường dẫn rồi các file `1: tên [+]` đánh số lại trong từng thư mục; không còn header Tab, không hiện terminal, không còn dấu `>` — file đang active chỉ được tô nền xanh). Statusline panel hiện tổng file đang mở: `[winlist] <N> files  Tabs … tab/total`.
 - **NERDTree** mở ở nửa dưới cột trái; khi NERDTree mở, cả cột rộng **78 cột** (chừa ≥ 20 cột cho cửa sổ code).
 - Dưới mỗi tên file có dòng **đường dẫn**. Mặc định rút gọn còn 5 thành phần cuối (`…/trunk/verification/switch/tests/phase_soc`). Muốn hiện **đầy đủ** (cả tên file, `~` thay cho `$HOME`): `let g:winlist_full_path = 1` (mặc định `0`). Panel có wrap nên đường dẫn dài tự xuống dòng, không bị cắt.
-- **Terminal mang số `0` và đứng ĐẦU khối tab (v7.264)** — `> 0: [terminal]` + dòng `(shell)` in trước mọi file; các file vẫn đánh số `1`, `2`, `3`… (trước đây terminal nằm cuối và ăn mất một số của file). Mỗi tab chỉ mở được **một** cửa sổ terminal (dải terminal là một hàng ngang) nên terminal **không chiếm số của file** và **không tính vào `[N splits]`** trên header — `[1 split]` = đúng 1 file dù panel liệt kê cả terminal. `Enter`/double-click vào dòng `0: [terminal]` vẫn nhảy sang cửa sổ terminal (nhánh riêng ở đầu `WinListJump()`).
+- **Terminal không hiện trong WinList (v7.308)** — WinList chỉ liệt kê file, gom theo thư mục chung (mỗi thư mục 1 dòng heading, các file của nó bên dưới, file active có `>`); terminal không có dòng trong panel và không tính vào `[N splits]`. Statusline panel hiện tổng số file đang mở ngay sau nhãn: `[winlist] <N> files  Tabs … tab/total`.
 - **Panel KHÔNG vào được Insert mode (v7.264)** — WinList và termlist là buffer `nofile` chỉ để xem; vào Insert ở đó chỉ sinh `E21: Cannot make changes, 'modifiable' is off`. `s:PanelLockInsert()` map `<buffer>` các phím **mở Insert** (`i I a A o O R gR s S c C gi gI`) sang `<Nop>` — phạm vi buffer nên mạnh hơn `<Nop>` toàn cục của `.gvimrc`, và chạy cả trong `vim`. `<CR>`, `<LeftMouse>`, `<2-LeftMouse>` (và `n r d q` của termlist) **không bị đụng** → double-click / `Enter` vẫn nhảy đích. Lưới an toàn cho đường khác (`:startinsert`, plugin): autocmd `InsertEnter` → `:stopinsert`.
 
 | Phím | Việc |
@@ -469,7 +469,7 @@ NERDTree | WinList | code
 - `Ctrl-B` **không đóng** WinList: `:NERDTree` chèn cột trái ngoài cùng, WinList
   giữ nguyên cột giữa, cửa sổ code bên phải. Có bảo hiểm: nếu `:NERDTree` chiếm
   mất cửa sổ code thì buffer cũ được mở lại ở split phải.
-- Mỗi cột một bề ngang **riêng**: WinList = `g:winlist_width` (50),
+- Mỗi cột một bề ngang **riêng**: WinList = `g:winlist_width` (36),
   NERDTree = `g:NERDTreeWinSize` (78) — `s:ColumnWidth()` và
   `s:NERDTreeColumnWidth()`. `s:WinListEnforceWidth()` **chỉ** quản WinList,
   không bao giờ resize NERDTree, nên kéo cột nào cũng không bị giành nhau.
@@ -485,7 +485,7 @@ chen vào lúc bạn đang chỉnh layout.
 
 **Khi con trỏ vào cửa sổ code (v7.157)**: `s:RefreshPanelsSoon()` refresh nội dung
 **và** trả 2 panel về cỡ cấu hình — `WinListFixWidth()` (WinList = `g:winlist_width`,
-50) + `SyncNERDTreeWidth()` (NERDTree = `g:NERDTreeWinSize`, 78). Nên: kéo vạch
+36) + `SyncNERDTreeWidth()` (NERDTree = `g:NERDTreeWinSize`, 78). Nên: kéo vạch
 chia thoải mái khi còn ở panel, bấm sang code là layout tự về chuẩn. Header dài hơn bề ngang panel được **cắt
 bớt** thay vì xuống dòng (trước đây kéo panel hẹp là header wrap thành 2 dòng).
 
@@ -655,7 +655,7 @@ Kiểm tra bằng mắt:
 | Dấu tiếng Việt bị rơi/lệch | file ở dạng **NFD** → chuẩn hoá NFC (`python3` + `unicodedata.normalize`), không phải lỗi font |
 | File tự reload, mất dòng đang sửa | đã tắt `autoread`; file có sửa chưa ghi sẽ **không** bị nạp đè (dùng `:e!` nếu muốn nạp đè) |
 | `F11` không làm gì | thiếu `wmctrl` (và `xrandr`/`xprop` để căn giữa) |
-| Panel trái hẹp quá / rộng quá | `let g:winlist_width = 50` (15–60) · NERDTree: `let g:NERDTreeWinSize = 78` |
+| Panel trái hẹp quá / rộng quá | `let g:winlist_width = 36` (15–60) · NERDTree: `let g:NERDTreeWinSize = 78` |
 | Đang gõ ở Insert mà tên file trong WinList **chưa** có `[+]` | đó là thiết kế cũ; bản này có (`s:WinListPatchInInsert()`, 250 ms). Nếu vẫn chậm: kiểm tra Vim ≥ 8.1 (`:echo exists('*setbufline')`) và `:echo g:winlist_patch_insert` (phải khác 0) |
 | Muốn xem Vim đang nạp những file nào | `:scriptnames` |
 
@@ -664,7 +664,7 @@ Kiểm tra bằng mắt:
 ## 13. Tùy chọn hay dùng
 
 ```vim
-let g:winlist_width      = 50     " bề ngang panel WinList
+let g:winlist_width      = 36     " bề ngang panel WinList
 let g:winlist_status_ms  = 120    " trễ cập nhật trạng thái panel (Normal)
 let g:winlist_patch_insert_ms = 250  " trễ cập nhật [+] KHI ĐANG INSERT
 let g:winlist_patch_insert = 0    " tắt hẳn đường cập nhật [+] trong Insert
