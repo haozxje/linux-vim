@@ -1,6 +1,6 @@
 " ╔══════════════════════════════════════════════════════════════════════════╗
 " ║  Author   : haozxje                                                      ║
-" ║  Version  : 7.310                                                        ║
+" ║  Version  : 7.311                                                        ║
 " ║  Modified : 2026-12-16                                                   ║
 " ║  Desc     : Personal GVIM configuration — themes, keymaps, WinList       ║
 " ║             (always-on) + on-demand NERDTree, statusline with            ║
@@ -2988,7 +2988,10 @@ endfunction
 function! s:WinListTotalFiles() abort
     " (v7.308) Tổng số file đang mở (mọi tab + mọi split), KHÔNG tính panel
     " WinList/NERDTree và terminal.
-    let l:n = 0
+    " (v7.311) đếm FILE DUY NHẤT theo path: cùng một file mở ở nhiều tab/split
+    " hoặc mở bằng 2 buffer tên khác nhau (rel/abs) chỉ tính 1 lần. Buffer chưa
+    " có tên [No Name] tính theo buffer number (cùng buffer ở nhiều split = 1).
+    let l:seen = {}
     for l:t in range(1, tabpagenr('$'))
         for l:bn in tabpagebuflist(l:t)
             if WinListIsWinList(l:bn) || WinListIsNERDTree(l:bn)
@@ -2998,10 +3001,13 @@ function! s:WinListTotalFiles() abort
             if l:bt ==# 'terminal' || (l:bt !=# '' && l:bt !=# 'acwrite')
                 continue
             endif
-            let l:n += 1
+            let l:name = bufname(l:bn)
+            let l:key  = l:name ==# '' ? 'buf:' . l:bn
+                           \ : fnamemodify(l:name, ':p')
+            let l:seen[l:key] = 1
         endfor
     endfor
-    return l:n
+    return len(l:seen)
 endfunction
 
 function! WinListStatusLine() abort
@@ -3387,6 +3393,7 @@ function! CombinedPanelOpen() abort
 
     if WinListIsOpen()
         call s:WinListTabSet(1)
+        call settabvar(tabpagenr(), 'winlist_opened', 1)
         silent! call WinListRefreshAllTabs()
         silent! call WinListFixWidth()
         return
@@ -3414,6 +3421,9 @@ function! CombinedPanelOpen() abort
         call s:SetupWinListWindow()
 
         call s:WinListTabSet(1)
+        " (v7.311) nhớ tab này ĐÃ từng có panel -> TabLeave chỉ đồng bộ OFF khi
+        " panel đã từng mở rồi bị đóng tay (:q/:close), không phải tab mới chưa kịp mở.
+        call settabvar(tabpagenr(), 'winlist_opened', 1)
 
         let l:back = l:prev_win + 1
         if l:back > winnr('$')
@@ -4077,8 +4087,15 @@ endfunction
 function! WinListOnTabLeave() abort
     " (v7.305) Tab rời đi mà cờ vẫn ON nhưng panel đã bị đóng tay (:q/:close/:only)
     " -> đồng bộ OFF để lần quay lại tab không tự dựng panel.
-    if s:WinListTabState() && !WinListIsOpen()
-        call s:WinListTabSet(0)
+    " (v7.311) CHỈ làm vậy khi panel ĐÃ TỪNG mở trong tab (`t:winlist_opened`) và
+    " trạng thái tab được set TƯỜNG MINH = 1. Trước đây tab mặc định-ON (chưa kịp
+    " mở panel, vd. tab mới tạo rồi chuyển đi ngay khi mở nhiều tab -p, NERDTree T,
+    " session restore) bị TabLeave đặt thành 0 -> WinList vĩnh viễn không mở lại.
+    let l:t = tabpagenr()
+    if gettabvar(l:t, 'winlist_on', -1) == 1
+        \ && gettabvar(l:t, 'winlist_opened', 0) == 1
+        \ && !WinListIsOpen()
+        call s:WinListTabSet(0, l:t)
     endif
 endfunction
 
@@ -4124,6 +4141,7 @@ function! WinListOnTabNew() abort
     " (v7.306) Tab MỚI: WinList mặc định theo g:winlist_default_on (1 = ON như cũ;
     " đặt 0 để tab mới bắt đầu đóng như v7.305).
     call s:WinListTabSet(get(g:, 'winlist_default_on', 1), tabpagenr())
+    call settabvar(tabpagenr(), 'winlist_opened', 0)
 endfunction
 
 let s:wl_both_last = reltime()
@@ -6091,6 +6109,7 @@ function! s:VimrcManualContent() abort
     call add(l:L, '  • (v7.308) WINLIST NỘI DUNG GỌN — GOM THEO THƯ MỤC, BỎ TERMINAL, STATUSLINE HIỆN TỔNG FILE (bạn haozxje yêu cầu 2026-12-16): `WinListBuildAllTabLines()` chỉ liệt kê FILE của mỗi tab, gom theo thư mục chung: dòng heading đường dẫn (rút gọn / full_path) rồi các file của thư mục đó bên dưới (`N: tên [+]`, active `>`), số N vẫn theo thứ tự cửa sổ; KHÔNG còn dòng `0: [terminal]`/`(shell)`. Sửa parser theo layout mới: `s:WinListEntryDir()` lùi lên tìm heading phía TRÊN; `s:WinListEntryLine()` click heading thư mục -> entry đầu tiên bên dưới; `WinListJump()` bỏ nhánh terminal; `s:WinListWindowInTab()` đếm số thứ tự bỏ cửa sổ terminal; `WinListApplySyntax()` WinListPath khớp dòng cột 0 (thay `^\s\+[…/]`). Thêm `s:WinListTotalFiles()` và `WinListStatusLine()` hiện `<N> files · tab/total` ở cuối statusline panel. Sửa bug regex cũ `^~/` -> `^\~/` trong `s:WinListBestBuffer()` (Vim coi `~` là chuỗi thay thế trước đó -> E33 khi chưa có :s, làm nhảy từ WinList lỗi).')
     call add(l:L, '  • (v7.309) WINLIST PHẲNG — BỎ HEADER TAB, BỎ DẤU `>` HIỂN THỊ, HIGHLIGHT FILE HIỆN TẠI (bạn haozxje yêu cầu 2026-12-16): `WinListBuildAllTabLines()` duyệt mọi tab/cửa sổ, chỉ lấy file (bt rỗng/acwrite; bỏ WinList/NERDTree/terminal/đặc biệt), gom theo thư mục thật (`dirpath`) — dòng heading `…/dir` rồi các file của thư mục đó (v7.310 bỏ đánh số file); KHÔNG in `=== Tab N ===`. File active = `s:CurrentContentBuf()` của tab hiện tại: line có marker nội bộ `> ` (padding đủ bề ngang) + `WinListApplySyntax()` thêm `WinListActiveMark /^>/ contained conceal cchar= ` nên `>` bị ẩn thành space, chỉ còn NỀN XANH của WinListActive + chữ trắng. `s:WinListGoWindow()` đổi thành quét tab hiện tại -> prefer_tab -> mọi tab còn lại; `WinListJump()` bỏ đoạn quét header tab, chỉ parse entry/heading rồi FocusEntry(…, -1, 0). `s:WinListEntryDir()`/`EntryLine()` giữ nguyên từ v7.308. Đã test: phẳng 2 tab/6 file gom 4 thư mục đúng, không còn dòng `=== Tab`, active line conceal [1, " ", 2] + bg #003366, nhảy từ tab 2 sang file ở tab 1 OK.')
     call add(l:L, '  • (v7.310) WINLIST `[x]` TAB + STATUSLINE TỔNG (bạn haozxje yêu cầu 2026-12-16): BỎ số thứ tự file; mỗi entry chỉ còn `  [x] tên_file [+]` với `x` = số thứ tự TAB (1-based) nơi file đang mở, active `> [x] tên_file` (dấu `>` vẫn ẩn bằng conceal nên thẳng cột với dòng thường); thêm highlight `WinListTab` / `WinListActiveTab` vàng #e5c07b bold; các regex parse entry đổi thành `^[> ]*\[\d\+\] ` (`s:WinListEntryName`, `s:WinListEntryLine`, `WinListJump`). `WinListStatusLine()` đổi thành `[winlist] <N> files <M> tabs` (N = tổng file đang mở, M = tổng số tab); bỏ danh sách Tabs và vị trí tab/total.')
+    call add(l:L, '  • (v7.311) FIX WINLIST KHÔNG TỰ MỞ Ở CÁC TAB KHÁC + STATUSLINE ĐẾM FILE DUY NHẤT (bạn haozxje báo 2026-12-16): (1) `WinListOnTabLeave()` trước đây thấy `s:WinListTabState()` (mặc định ON cho tab chưa set) mà `!WinListIsOpen()` là đặt `t:winlist_on = 0` — nên tab mới tạo chưa kịp mở panel mà bị rời đi ngay (vd. `gvim -p` mở nhiều tab, NERDTree `T` mở tab mới rồi quay về tab cũ, session restore dựng nhiều `tabnew`) bị khoá OFF vĩnh viễn. Nay chỉ đồng bộ OFF khi tab được set TƯỜNG MINH `t:winlist_on == 1` VÀ `t:winlist_opened == 1` (marker mới, đặt trong `CombinedPanelOpen()` khi panel thực sự mở; `WinListOnTabNew()` đặt 0) mà panel không còn (đóng tay bằng `:q`/`:close`). Tab mặc định-ON chưa mở panel giữ nguyên trạng thái -> lần vào tab sẽ do `TabEnter`/`s:EnsureWinListInTab()` mở panel. (2) `s:WinListTotalFiles()` đếm theo dict `l:seen` key = `fnamemodify(bufname(buf), '':p'')` (file chưa có tên key `buf:<nr>`) -> file trùng path mở ở nhiều tab/split chỉ cộng 1 vào statusline `[winlist] x files y tabs`.')
     call add(l:L, '  • THEO LINK NỘI BỘ: đặt con trỏ lên `[text](#anchor)` (bảng Contents) rồi `<C-]>` hoặc DOUBLE-CLICK -> nhảy tới tiêu đề có slug khớp (GitHub-style, giữ dấu tiếng Việt; không khớp chính xác thì so lần 2 sau khi bỏ dấu cả hai phía; vẫn không khớp thì so TIỀN TỐ, và anchor `%xx` được giải mã). Tiêu đề thụt lề bao nhiêu cũng được. Link không nằm dưới con trỏ mà dòng chỉ có 1 link thì vẫn nhảy.  Nhảy xong TỰ VỀ NORMAL (double-click không để lại Visual mode). Lệnh: `:MdLink`.  (`:MdSyn` = soi nhóm syntax/màu dưới con trỏ) (FOLD của .md xem mục ▶ FOLDING)')
     call add(l:L, '  • `noautoread` — KHÔNG tự nạp lại file khi file đổi trên đĩa (NFS lệch giờ làm Vim tưởng file đổi liên tục -> tự reload, MẤT dòng chưa ghi, con trỏ nhảy).  Muốn nạp lại: `:e` (hoặc `:e!`). `FileChangedShell` chặn nạp lại nếu buffer còn thay đổi chưa ghi.')
     call add(l:L, '  • SWAP FILE: vẫn bật (lưới an toàn cho auto-save), nhưng dồn về `~/.vim/swp/` — không rải *.swp trong cây source')
