@@ -5204,10 +5204,34 @@ function! s:SessionsDir() abort
     return l:dir
 endfunction
 
+function! s:SessionSortKey(path) abort
+    " (v7.311) khoá sort = trường `saved` trong JSON (đúng cái đang hiện trên
+    " dòng === ... === của F2). Thiếu/hỏng thì lấy stamp trong tên file rồi mới
+    " tới mtime — tránh lệch khi tên file/mtime bị chép tay khác ngày `saved`.
+    let l:s = s:SessionRead(a:path)
+    let l:saved = get(l:s, 'saved', '')
+    if l:saved !=# ''
+        return l:saved
+    endif
+    let l:st = matchstr(fnamemodify(a:path, ':t'), '\d\{8}-\d\{6}')
+    if l:st !=# ''
+        return l:st[0:3] . '-' . l:st[4:5] . '-' . l:st[6:7] . ' '
+            \ . l:st[9:10] . ':' . l:st[11:12] . ':' . l:st[13:14]
+    endif
+    return strftime('%Y-%m-%d %H:%M:%S', getftime(a:path))
+endfunction
+
 function! s:SessionFiles() abort
     let l:files = glob(s:SessionsDir() . '/session-*.json', 1, 1)
     if empty(l:files) | return [] | endif
-    return sort(l:files, {a, b -> getftime(b) - getftime(a)})
+    " (v7.311) MỚI NHẤT LÊN ĐẦU (F2 session picker): sort theo trường `saved`
+    " (`YYYY-MM-DD HH:MM:SS`) giảm dần; cùng giây thì mtime giảm dần.
+    let l:keyed = []
+    for l:f in l:files
+        call add(l:keyed, [s:SessionSortKey(l:f), getftime(l:f), l:f])
+    endfor
+    call sort(l:keyed, {a, b -> a[0] ==# b[0] ? b[1] - a[1] : (a[0] <# b[0] ? 1 : -1)})
+    return map(l:keyed, 'v:val[2]')
 endfunction
 
 function! s:SessionRead(path) abort
@@ -6109,7 +6133,7 @@ function! s:VimrcManualContent() abort
     call add(l:L, '  • (v7.308) WINLIST NỘI DUNG GỌN — GOM THEO THƯ MỤC, BỎ TERMINAL, STATUSLINE HIỆN TỔNG FILE (bạn haozxje yêu cầu 2026-12-16): `WinListBuildAllTabLines()` chỉ liệt kê FILE của mỗi tab, gom theo thư mục chung: dòng heading đường dẫn (rút gọn / full_path) rồi các file của thư mục đó bên dưới (`N: tên [+]`, active `>`), số N vẫn theo thứ tự cửa sổ; KHÔNG còn dòng `0: [terminal]`/`(shell)`. Sửa parser theo layout mới: `s:WinListEntryDir()` lùi lên tìm heading phía TRÊN; `s:WinListEntryLine()` click heading thư mục -> entry đầu tiên bên dưới; `WinListJump()` bỏ nhánh terminal; `s:WinListWindowInTab()` đếm số thứ tự bỏ cửa sổ terminal; `WinListApplySyntax()` WinListPath khớp dòng cột 0 (thay `^\s\+[…/]`). Thêm `s:WinListTotalFiles()` và `WinListStatusLine()` hiện `<N> files · tab/total` ở cuối statusline panel. Sửa bug regex cũ `^~/` -> `^\~/` trong `s:WinListBestBuffer()` (Vim coi `~` là chuỗi thay thế trước đó -> E33 khi chưa có :s, làm nhảy từ WinList lỗi).')
     call add(l:L, '  • (v7.309) WINLIST PHẲNG — BỎ HEADER TAB, BỎ DẤU `>` HIỂN THỊ, HIGHLIGHT FILE HIỆN TẠI (bạn haozxje yêu cầu 2026-12-16): `WinListBuildAllTabLines()` duyệt mọi tab/cửa sổ, chỉ lấy file (bt rỗng/acwrite; bỏ WinList/NERDTree/terminal/đặc biệt), gom theo thư mục thật (`dirpath`) — dòng heading `…/dir` rồi các file của thư mục đó (v7.310 bỏ đánh số file); KHÔNG in `=== Tab N ===`. File active = `s:CurrentContentBuf()` của tab hiện tại: line có marker nội bộ `> ` (padding đủ bề ngang) + `WinListApplySyntax()` thêm `WinListActiveMark /^>/ contained conceal cchar= ` nên `>` bị ẩn thành space, chỉ còn NỀN XANH của WinListActive + chữ trắng. `s:WinListGoWindow()` đổi thành quét tab hiện tại -> prefer_tab -> mọi tab còn lại; `WinListJump()` bỏ đoạn quét header tab, chỉ parse entry/heading rồi FocusEntry(…, -1, 0). `s:WinListEntryDir()`/`EntryLine()` giữ nguyên từ v7.308. Đã test: phẳng 2 tab/6 file gom 4 thư mục đúng, không còn dòng `=== Tab`, active line conceal [1, " ", 2] + bg #003366, nhảy từ tab 2 sang file ở tab 1 OK.')
     call add(l:L, '  • (v7.310) WINLIST `[x]` TAB + STATUSLINE TỔNG (bạn haozxje yêu cầu 2026-12-16): BỎ số thứ tự file; mỗi entry chỉ còn `  [x] tên_file [+]` với `x` = số thứ tự TAB (1-based) nơi file đang mở, active `> [x] tên_file` (dấu `>` vẫn ẩn bằng conceal nên thẳng cột với dòng thường); thêm highlight `WinListTab` / `WinListActiveTab` vàng #e5c07b bold; các regex parse entry đổi thành `^[> ]*\[\d\+\] ` (`s:WinListEntryName`, `s:WinListEntryLine`, `WinListJump`). `WinListStatusLine()` đổi thành `[winlist] <N> files <M> tabs` (N = tổng file đang mở, M = tổng số tab); bỏ danh sách Tabs và vị trí tab/total.')
-    call add(l:L, '  • (v7.311) FIX WINLIST KHÔNG TỰ MỞ Ở CÁC TAB KHÁC + STATUSLINE ĐẾM FILE DUY NHẤT (bạn haozxje báo 2026-12-16): (1) `WinListOnTabLeave()` trước đây thấy `s:WinListTabState()` (mặc định ON cho tab chưa set) mà `!WinListIsOpen()` là đặt `t:winlist_on = 0` — nên tab mới tạo chưa kịp mở panel mà bị rời đi ngay (vd. `gvim -p` mở nhiều tab, NERDTree `T` mở tab mới rồi quay về tab cũ, session restore dựng nhiều `tabnew`) bị khoá OFF vĩnh viễn. Nay chỉ đồng bộ OFF khi tab được set TƯỜNG MINH `t:winlist_on == 1` VÀ `t:winlist_opened == 1` (marker mới, đặt trong `CombinedPanelOpen()` khi panel thực sự mở; `WinListOnTabNew()` đặt 0) mà panel không còn (đóng tay bằng `:q`/`:close`). Tab mặc định-ON chưa mở panel giữ nguyên trạng thái -> lần vào tab sẽ do `TabEnter`/`s:EnsureWinListInTab()` mở panel. (2) `s:WinListTotalFiles()` đếm theo dict `l:seen` key = `fnamemodify(bufname(buf), '':p'')` (file chưa có tên key `buf:<nr>`) -> file trùng path mở ở nhiều tab/split chỉ cộng 1 vào statusline `[winlist] x files y tabs`.')
+    call add(l:L, '  • (v7.311) FIX WINLIST KHÔNG TỰ MỞ Ở CÁC TAB KHÁC + STATUSLINE ĐẾM FILE DUY NHẤT (bạn haozxje báo 2026-12-16): (1) `WinListOnTabLeave()` trước đây thấy `s:WinListTabState()` (mặc định ON cho tab chưa set) mà `!WinListIsOpen()` là đặt `t:winlist_on = 0` — nên tab mới tạo chưa kịp mở panel mà bị rời đi ngay (vd. `gvim -p` mở nhiều tab, NERDTree `T` mở tab mới rồi quay về tab cũ, session restore dựng nhiều `tabnew`) bị khoá OFF vĩnh viễn. Nay chỉ đồng bộ OFF khi tab được set TƯỜNG MINH `t:winlist_on == 1` VÀ `t:winlist_opened == 1` (marker mới, đặt trong `CombinedPanelOpen()` khi panel thực sự mở; `WinListOnTabNew()` đặt 0) mà panel không còn (đóng tay bằng `:q`/`:close`). Tab mặc định-ON chưa mở panel giữ nguyên trạng thái -> lần vào tab sẽ do `TabEnter`/`s:EnsureWinListInTab()` mở panel. (2) `s:WinListTotalFiles()` đếm theo dict `l:seen` key = `fnamemodify(bufname(buf), '':p'')` (file chưa có tên key `buf:<nr>`) -> file trùng path mở ở nhiều tab/split chỉ cộng 1 vào statusline `[winlist] x files y tabs`. (3) `s:SessionFiles()` sort MỚI NHẤT LÊN ĐẦU cho F2 session picker: khoá chính là trường `saved` trong JSON (`YYYY-MM-DD HH:MM:SS`, giảm dần — đúng thứ tự đang hiện trên dòng `===`), thiếu/hỏng mới fallback stamp `YYYYMMDD-HHMMSS` trong tên file rồi mtime; tie-break mtime (`s:SessionSortKey()`).')
     call add(l:L, '  • THEO LINK NỘI BỘ: đặt con trỏ lên `[text](#anchor)` (bảng Contents) rồi `<C-]>` hoặc DOUBLE-CLICK -> nhảy tới tiêu đề có slug khớp (GitHub-style, giữ dấu tiếng Việt; không khớp chính xác thì so lần 2 sau khi bỏ dấu cả hai phía; vẫn không khớp thì so TIỀN TỐ, và anchor `%xx` được giải mã). Tiêu đề thụt lề bao nhiêu cũng được. Link không nằm dưới con trỏ mà dòng chỉ có 1 link thì vẫn nhảy.  Nhảy xong TỰ VỀ NORMAL (double-click không để lại Visual mode). Lệnh: `:MdLink`.  (`:MdSyn` = soi nhóm syntax/màu dưới con trỏ) (FOLD của .md xem mục ▶ FOLDING)')
     call add(l:L, '  • `noautoread` — KHÔNG tự nạp lại file khi file đổi trên đĩa (NFS lệch giờ làm Vim tưởng file đổi liên tục -> tự reload, MẤT dòng chưa ghi, con trỏ nhảy).  Muốn nạp lại: `:e` (hoặc `:e!`). `FileChangedShell` chặn nạp lại nếu buffer còn thay đổi chưa ghi.')
     call add(l:L, '  • SWAP FILE: vẫn bật (lưới an toàn cho auto-save), nhưng dồn về `~/.vim/swp/` — không rải *.swp trong cây source')
@@ -6243,7 +6267,7 @@ function! s:VimrcManualContent() abort
     call add(l:L, '  • `:SaveSession [tên]`  Lưu tay, có thể kèm tên')
     call add(l:L, '  • KHÔNG LƯU TERMINAL (v7.238): `s:SnapshotTabLayout()` bỏ mọi cửa sổ `buftype=terminal` (và panel `__TermList__`), session chỉ ghi FILE đang mở; tab nào CHỈ có terminal thì bỏ luôn cả tab. Hàm: `<F3>` -> `s:AskNameAndSave()` -> `s:SaveSession()` -> `s:SessionSnapshot()` -> `s:SnapshotTabLayout()`. (Còn "stack file đã đóng" là ngăn xếp của `Ctrl-W` / khôi phục bằng `Ctrl-Shift-T` -> `ReopenLastClosed()` — khác F3.)')
     call add(l:L, '  • Session lưu trong `~/.gvim_sessions/session-YYYYmmdd-HHMMSS.json` gồm mọi tab + mọi split: đúng thứ tự, hướng chia, bề rộng, chiều cao, cửa sổ active. Mỗi cửa sổ lưu FULL PATH của file (kèm `name` để hiển thị) — WinList không nằm trong bản lưu')
-    call add(l:L, '  • `<F2>`  TOGGLE danh sách session NGAY TRONG CỬA SỔ HIỆN TẠI (không mở tab mới — thao tác này hay dùng khi vừa mở GVim trống). Bấm F2 lần nữa để đóng. Tên session = ngày giờ lưu, kèm danh sách tab/split; `Enter`/double-click khôi phục, `q` đóng, `r` đọc lại. Chữ trong picker là TIẾNG ANH. KHÔNG map Ctrl-Shift-O: với chữ cái, Vim bỏ qua Shift khi đi cùng Ctrl nên <C-S-o> chính là <C-o> (sẽ đè phím Ctrl-O explorer). Giữ tối đa 20 session.')
+    call add(l:L, '  • `<F2>`  TOGGLE danh sách session NGAY TRONG CỬA SỔ HIỆN TẠI (không mở tab mới — thao tác này hay dùng khi vừa mở GVim trống). Bấm F2 lần nữa để đóng. Tên session = ngày giờ lưu, kèm danh sách tab/split; `Enter`/double-click khôi phục, `q` đóng, `r` đọc lại. Chữ trong picker là TIẾNG ANH. KHÔNG map Ctrl-Shift-O: với chữ cái, Vim bỏ qua Shift khi đi cùng Ctrl nên <C-S-o> chính là <C-o> (sẽ đè phím Ctrl-O explorer). Danh sách sort MỚI NHẤT lên đầu (v7.311: theo stamp trong tên file, tie-break mtime). Giữ tối đa 20 session.')
     call add(l:L, '')
 
     call add(l:L, '▶ MISC / FUNCTION KEYS')
