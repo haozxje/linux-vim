@@ -9,7 +9,7 @@ setenv LANG en_US.UTF-8
 setenv LC_ALL en_US.UTF-8
 
 # ==================== Customizable Settings ===================
-set PROMPT_LABEL = "Haoz"
+set PROMPT_LABEL = "haozxje"
 set PROMPT_ICON  = `printf "\xf0\x9f\xa7\xa2"`   # 🧢 cap emoji
 
 set COLOR_HOST  = "1;32"
