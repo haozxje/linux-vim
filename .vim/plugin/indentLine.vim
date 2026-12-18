@@ -34,6 +34,10 @@ let g:indentLine_defaultGroup = get(g:, 'indentLine_defaultGroup', "")
 let g:indentLine_faster = get(g:, 'indentLine_faster', 0)
 let g:indentLine_leadingSpaceChar = get(g:, 'indentLine_leadingSpaceChar', (&encoding ==# "utf-8" && &term isnot# "linux" ? '˰' : '.'))
 let g:indentLine_leadingSpaceEnabled = get(g:, 'indentLine_leadingSpaceEnabled', 0)
+let g:indentLine_highlight_active = get(g:, 'indentLine_highlight_active', 0)
+let g:indentLine_active_char = get(g:, 'indentLine_active_char', '┃')
+let g:indentLine_active_delay = get(g:, 'indentLine_active_delay', 30)
+let g:indentLine_active_max_scan = get(g:, 'indentLine_active_max_scan', 300)
 let g:indentLine_mysyntaxfile = fnamemodify(expand("<sfile>"), ":p:h:h")."/syntax/indentLine.vim"
 
 "{{{1 function! s:InitColor()
@@ -178,6 +182,7 @@ function! s:IndentLinesEnable()
             endif
             call add(w:indentLine_indentLineId, matchadd('Conceal', '^\s\+\zs\%'.i.'v ', 0, -1, {'conceal': char}))
         endfor
+        call s:ActiveSchedule()
 
         return
     endif
@@ -221,6 +226,7 @@ function! s:IndentLinesDisable()
             let w:indentLine_indentLineId = []
         endif
 
+        call s:ActiveClear()
         call s:ResetConcealOption()
         return
     endif
@@ -407,6 +413,147 @@ function! s:LeadingSpaceToggle()
     endif
 endfunction
 
+"{{{1 Active indent guide: đổi vạch của CẤP HIỆN TẠI thành nét liền đậm (v7.315)
+function! s:ActiveClear() abort
+    if exists('w:indentLine_activeId') && w:indentLine_activeId != -1
+        try
+            call matchdelete(w:indentLine_activeId)
+        catch /^Vim\%((\a\+)\)\=:E80[23]/
+        endtry
+        let w:indentLine_activeId = -1
+    endif
+    if exists('w:indentLine_activeTimer') && w:indentLine_activeTimer != -1
+        silent! call timer_stop(w:indentLine_activeTimer)
+        let w:indentLine_activeTimer = -1
+    endif
+endfunction
+
+function! s:ActiveSchedule() abort
+    if !g:indentLine_highlight_active || !g:indentLine_newVersion
+        return
+    endif
+    if !exists('w:indentLine_indentLineId') || empty(w:indentLine_indentLineId)
+        return
+    endif
+    if exists('w:indentLine_activeTimer') && w:indentLine_activeTimer != -1
+        silent! call timer_stop(w:indentLine_activeTimer)
+    endif
+    let w:indentLine_activeTimer = timer_start(g:indentLine_active_delay,
+        \ {-> s:ActiveTimerTick()})
+endfunction
+
+function! s:ActiveTimerTick(...) abort
+    let w:indentLine_activeTimer = -1
+    call s:ActiveUpdate()
+endfunction
+
+function! s:ActiveScanBlock(lnum, thresh, col, maxscan) abort
+    let l:top = a:lnum
+    let l:bot = a:lnum
+    let l:deep = (indent(a:lnum) >= a:col) ? 1 : 0
+    let l:n = a:lnum - 1
+    while l:n >= 1 && a:lnum - l:n <= a:maxscan
+        let l:s = getline(l:n)
+        if l:s =~# '^\s*$' || indent(l:n) < a:thresh
+            break
+        endif
+        let l:top = l:n
+        if indent(l:n) >= a:col
+            let l:deep = 1
+        endif
+        let l:n -= 1
+    endwhile
+    let l:n = a:lnum + 1
+    let l:last = line('$')
+    while l:n <= l:last && l:n - a:lnum <= a:maxscan
+        let l:s = getline(l:n)
+        if l:s =~# '^\s*$' || indent(l:n) < a:thresh
+            break
+        endif
+        let l:bot = l:n
+        if indent(l:n) >= a:col
+            let l:deep = 1
+        endif
+        let l:n += 1
+    endwhile
+    return [l:top, l:bot, l:deep]
+endfunction
+
+function! s:ActiveUpdate() abort
+    if !g:indentLine_highlight_active || !g:indentLine_newVersion
+        call s:ActiveClear()
+        return
+    endif
+    if !exists('w:indentLine_indentLineId') || empty(w:indentLine_indentLineId)
+        call s:ActiveClear()
+        return
+    endif
+    if exists('w:indentLine_activeId') && w:indentLine_activeId != -1
+        try
+            call matchdelete(w:indentLine_activeId)
+        catch /^Vim\%((\a\+)\)\=:E80[23]/
+        endtry
+        let w:indentLine_activeId = -1
+    endif
+
+    let l:lnum = line('.')
+    let l:line = getline(l:lnum)
+    if l:line =~# '^\s*$'
+        return
+    endif
+    let l:sw = get(g:, 'indentLine_indentSpace',
+        \ &l:shiftwidth == 0 ? &l:tabstop : &l:shiftwidth)
+    if l:sw <= 0
+        let l:sw = 4
+    endif
+    let l:w_cur = indent(l:lnum)
+    if l:w_cur <= 0
+        return
+    endif
+    " (v7.316/v7.317) Cột vạch của CẤP HIỆN TẠI = cột ký tự đầu tiên của dòng
+    " con trỏ (indent + 1). Quét block theo mức thụt lề của CHÍNH dòng con trỏ
+    " (indent >= w_cur) để lấy cả các dòng ngang cấp (vd. `let` rồi `if` cùng
+    " cấp): nếu trong block có dòng con sâu hơn (indent >= col) thì vạch col
+    " sáng trên các dòng con đó; nếu dòng con trỏ là dòng lá (không có dòng con
+    " nào sâu hơn) thì fallback về vạch sâu nhất ĐANG HIỆN trên dòng con trỏ
+    " ((w-1)/sw)*sw+1 để không bị mất vạch.
+    let l:maxscan = get(g:, 'indentLine_active_max_scan', 300)
+    let l:col = l:w_cur + 1
+    if l:col <= 1 && !g:indentLine_showFirstIndentLevel
+        return
+    endif
+    let l:r = s:ActiveScanBlock(l:lnum, l:w_cur, l:col, l:maxscan)
+    let l:top = l:r[0]
+    let l:bot = l:r[1]
+    if !l:r[2]
+        " Không có dòng nào sâu hơn col trong block -> fallback vạch hiện có
+        let l:col = ((l:w_cur - 1) / l:sw) * l:sw + 1
+        if l:col <= 1
+            if !g:indentLine_showFirstIndentLevel
+                return
+            endif
+            let l:r = s:ActiveScanBlock(l:lnum, 1, 1, l:maxscan)
+        else
+            let l:r = s:ActiveScanBlock(l:lnum, l:col, l:col, l:maxscan)
+        endif
+        let l:top = l:r[0]
+        let l:bot = l:r[1]
+    endif
+
+    if l:col <= 1
+        let l:pat = '^\%>' . (l:top - 1) . 'l\%<' . (l:bot + 1) . 'l '
+    else
+        let l:pat = '^\%>' . (l:top - 1) . 'l\%<' . (l:bot + 1)
+            \ . 'l\s\+\zs\%' . l:col . 'v '
+    endif
+    try
+        let w:indentLine_activeId = matchadd('Conceal', l:pat, 50, -1,
+            \ {'conceal': g:indentLine_active_char})
+    catch /^Vim\%((\a\+)\)\=:E80[23]/
+        let w:indentLine_activeId = -1
+    endtry
+endfunction
+
 "{{{1 augroup indentLine
 augroup indentLine
     autocmd!
@@ -414,6 +561,10 @@ augroup indentLine
         autocmd BufRead,BufNewFile,ColorScheme,Syntax * call s:InitColor()
         if exists("##WinNew")
             autocmd WinNew * call s:Setup()
+        autocmd CursorMoved,CursorMovedI,WinEnter,BufEnter,TextChanged,InsertLeave,InsertEnter * call s:ActiveSchedule()
+        if exists('##TextChangedI')
+            autocmd TextChangedI * call s:ActiveSchedule()
+        endif
         endif
         autocmd BufWinEnter * call s:IndentLinesDisable() | call s:LeadingSpaceDisable() | call s:Setup()
         autocmd FileType * call s:Disable()
