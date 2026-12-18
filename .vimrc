@@ -1,6 +1,6 @@
 " ╔══════════════════════════════════════════════════════════════════════════╗
 " ║  Author   : haozxje                                                      ║
-" ║  Version  : 7.312                                                        ║
+" ║  Version  : 7.317                                                        ║
 " ║  Modified : 2026-12-16                                                   ║
 " ║  Desc     : Personal GVIM configuration — themes, keymaps, WinList       ║
 " ║             (always-on) + on-demand NERDTree, statusline with            ║
@@ -522,21 +522,20 @@ set linebreak
 set breakindent
 let &showbreak = '↪ '
 set laststatus=2
-set cursorcolumn
+set nocursorcolumn
 set cursorline
 
-" ── VẠCH HIGHLIGHT CỘT (`cursorcolumn`) — KHÔNG CÒN PHÍM TẮT TỪ v7.294 ──────
-" Mặc định BẬT (`set cursorcolumn` ngay trên — v7.272, bạn haozxje yêu cầu
-" 2026-12-03: bật vạch dọc ngay từ lúc mở; v7.232 từng đặt mặc định TẮT).
-" (v7.294) `<F7>` đã lấy việc KÉO DẢI TERMINAL LÊN CAO NHẤT (bạn haozxje yêu
-" cầu 2026-12-05: "bỏ F7") nên KHÔNG còn map F7 cho vạch cột nữa. Hàm vẫn
-" giữ nguyên — cần lật thì `:call HaozToggleCursorColumn()` (hoặc `:set
-" cursorcolumn!`); muốn gắn lại phím khác thì tự `nnoremap`. KHÔNG lưu giữa
-" các phiên — mở lại gvim là về mặc định (BẬT).
+" ── VẠCH HIGHLIGHT CỘT (`cursorcolumn`) — MẶC ĐỊNH TẮT, TOGGLE BẰNG <F4> (v7.314) ──
+" (v7.272) từng mặc định BẬT; (v7.294) bỏ F7 khỏi việc lật vì F7 = kéo dải
+" terminal; (v7.314) bạn haozxje yêu cầu TẮT vạch dọc mặc định và gắn toggle
+" vào <F4> (trước đây F4 trống). KHÔNG lưu giữa các phiên — mở lại gvim là TẮT.
+" Vẫn có thể gọi tay: `:call HaozToggleCursorColumn()` / `:set cursorcolumn!`.
 function! HaozToggleCursorColumn() abort
     set cursorcolumn!
     echo 'cursorcolumn: ' . (&cursorcolumn ? 'ON' : 'OFF')
 endfunction
+nnoremap <silent> <F4> :call HaozToggleCursorColumn()<CR>
+inoremap <silent> <F4> <Esc>:call HaozToggleCursorColumn()<CR>
 set foldlevel=99
 set lazyredraw
 set synmaxcol=500
@@ -2183,7 +2182,17 @@ augroup markdown_fix
 augroup END
 
 let g:indentLine_color_gui = '#363636'
-let g:indentLine_char      = '┆'
+" (v7.315) INDENT LINE: mặc định MỌI CẤP là nét đứt 3 gạch `┆`
+" (g:indentLine_char, không dùng char_list xoay vòng nữa). Cấp HIỆN TẠI —
+" block mà con trỏ đang đứng — được plugin indentLine.vim đổi thành nét
+" LIỀN ĐẬM `┃` (g:indentLine_active_char) qua 1 match overlay riêng,
+" tự cập nhật khi di chuyển con trỏ (debounce 30ms).
+" Cần bản `.vim/plugin/indentLine.vim` v7.315 đi kèm trong repo!
+let g:indentLine_char = '┆'
+let g:indentLine_highlight_active = get(g:, 'indentLine_highlight_active', 1)
+let g:indentLine_active_char = get(g:, 'indentLine_active_char', '┃')
+let g:indentLine_active_delay = get(g:, 'indentLine_active_delay', 30)
+let g:indentLine_active_max_scan = get(g:, 'indentLine_active_max_scan', 300)
 
 let g:bookmark_highlight_lines = 1
 highlight BookmarkLine ctermbg=17 guibg=#001933
@@ -6165,6 +6174,11 @@ function! s:VimrcManualContent() abort
     call add(l:L, '  • (v7.310) WINLIST `[x]` TAB + STATUSLINE TỔNG (bạn haozxje yêu cầu 2026-12-16): BỎ số thứ tự file; mỗi entry chỉ còn `  [x] tên_file [+]` với `x` = số thứ tự TAB (1-based) nơi file đang mở, active `> [x] tên_file` (dấu `>` vẫn ẩn bằng conceal nên thẳng cột với dòng thường); thêm highlight `WinListTab` / `WinListActiveTab` vàng #e5c07b bold; các regex parse entry đổi thành `^[> ]*\[\d\+\] ` (`s:WinListEntryName`, `s:WinListEntryLine`, `WinListJump`). `WinListStatusLine()` đổi thành `[winlist] <N> files <M> tabs` (N = tổng file đang mở, M = tổng số tab); bỏ danh sách Tabs và vị trí tab/total.')
     call add(l:L, '  • (v7.311) FIX WINLIST KHÔNG TỰ MỞ Ở CÁC TAB KHÁC + STATUSLINE ĐẾM FILE DUY NHẤT (bạn haozxje báo 2026-12-16): (1) `WinListOnTabLeave()` trước đây thấy `s:WinListTabState()` (mặc định ON cho tab chưa set) mà `!WinListIsOpen()` là đặt `t:winlist_on = 0` — nên tab mới tạo chưa kịp mở panel mà bị rời đi ngay (vd. `gvim -p` mở nhiều tab, NERDTree `T` mở tab mới rồi quay về tab cũ, session restore dựng nhiều `tabnew`) bị khoá OFF vĩnh viễn. Nay chỉ đồng bộ OFF khi tab được set TƯỜNG MINH `t:winlist_on == 1` VÀ `t:winlist_opened == 1` (marker mới, đặt trong `CombinedPanelOpen()` khi panel thực sự mở; `WinListOnTabNew()` đặt 0) mà panel không còn (đóng tay bằng `:q`/`:close`). Tab mặc định-ON chưa mở panel giữ nguyên trạng thái -> lần vào tab sẽ do `TabEnter`/`s:EnsureWinListInTab()` mở panel. (2) `s:WinListTotalFiles()` đếm theo dict `l:seen` key = `fnamemodify(bufname(buf), '':p'')` (file chưa có tên key `buf:<nr>`) -> file trùng path mở ở nhiều tab/split chỉ cộng 1 vào statusline `[winlist] x files y tabs`. (3) `s:SessionFiles()` sort MỚI NHẤT LÊN ĐẦU cho F2 session picker: khoá chính là trường `saved` trong JSON (`YYYY-MM-DD HH:MM:SS`, giảm dần — đúng thứ tự đang hiện trên dòng `===`), thiếu/hỏng mới fallback stamp `YYYYMMDD-HHMMSS` trong tên file rồi mtime; tie-break mtime (`s:SessionSortKey()`).')
     call add(l:L, '  • (v7.312) SỬA HÀM TAB / SHIFT-TAB (bạn haozxje yêu cầu 2026-12-16): `VisualModeTab()`/`VisualModeShiftTab()` + `NormalModeTab()`/`NormalModeShiftTab()` trước đây dùng `leadlen / sw` (floor khi Tab, `(leadlen-1)/sw` khi Shift-Tab) nên dòng lệch cấp (vd. 7 space với sw=4) bị xếp sai — Tab 4/7/4 ra 8/8/8 làm mất cấp lồng `begin/test/end`, Shift-Tab dòng 14 ra 12 (chỉ bớt 2 thay vì 1 cấp). Nay quy đổi về CẤP GẦN NHẤT trước (`s:TabIndentLevel()`: `(width + (sw-1)/2) / sw`, hoà giữa 2 cấp lấy cấp nhỏ) rồi ±1 cấp: 4/7/4 Tab → 8/12/8; Shift-Tab 8/14/8 → 4/8/4, 8/11/8 → 4/8/4, 4/7/4 → 0/4/0. Bỏ qua dòng trống khi indent/outdent visual (không sinh trailing space); dùng `strdisplaywidth()` cho tab; `s:TabShiftWidth()` fallback shiftwidth 0 -> tabstop -> 4.')
+    call add(l:L, '  • (v7.313) VẠCH INDENT THEO CẤP ĐỨT/LIỀN (bạn haozxje yêu cầu 2026-12-16): đặt `g:indentLine_char_list = [''┃'', ''│'', ''╎'', ''┆'']` — cấp càng NÔNG càng liền, càng SÂU càng đứt nhiều mạch: level1 `┃` (liền đậm), level2 `│` (liền mảnh), level3 `╎` (double dash), level4 `┆` (triple dash, đứt nhiều nhất); sâu hơn 4 cấp thì lặp lại. Vẫn là conceal 1 màu `Conceal` (#363636) nên chỉ phân biệt bằng hình dạng nét, không đổi màu từng cấp.')
+    call add(l:L, '  • (v7.314) CURSORCOLUMN: TẮT MẶC ĐỊNH + `<F4>` TOGGLE (bạn haozxje yêu cầu 2026-12-16): đổi `set cursorcolumn` → `set nocursorcolumn` (dòng ngang `cursorline` giữ nguyên BẬT); gắn `nnoremap <F4> :call HaozToggleCursorColumn()<CR>` + `inoremap <F4> <Esc>:call HaozToggleCursorColumn()<CR>` (F4 trước đây trống). Gọi tay vẫn được `:call HaozToggleCursorColumn()` hoặc `:set cursorcolumn!`. Không lưu giữa phiên — mở lại gvim là TẮT.')
+    call add(l:L, '  • (v7.315) INDENT LINE: MẶC ĐỊNH 3 ĐỨT `┆`, CẤP HIỆN TẠI ĐỔI NÉT LIỀN ĐẬM `┃` (bạn haozxje 2026-12-16): bỏ `g:indentLine_char_list` xoay vòng — mọi cấp đều dùng `g:indentLine_char = ''┆''` (light triple dash). Thêm cơ chế active guide trong plugin `indentLine.vim` (CẦN COPY kèm `.vim/plugin/indentLine.vim`): `g:indentLine_highlight_active = 1`, `g:indentLine_active_char = ''┃''` (heavy vertical); `s:ActiveUpdate()` tính cấp hiện tại của dòng con trỏ (cột `((indent-1)/sw)*sw+1`), quét block quanh con trỏ tối đa `g:indentLine_active_max_scan`=300 dòng (dùng `indent()` trong C nên nhanh), rồi thêm 1 match `Conceal` priority 50 đè lên cột đó để đổi ký tự thành `┃`; debounce `g:indentLine_active_delay`=30ms qua `CursorMoved/CursorMovedI/WinEnter/BufEnter/TextChanged/TextChangedI(guard exists)/InsertLeave/InsertEnter`; tự xoá khi `IndentLinesDisable`. Chi phí: thêm 1 match/window + quét tối đa 600 dòng sau mỗi lần dừng con trỏ 30ms, không chạy mỗi phím gõ nên gần như không lag; tắt bằng `g:indentLine_highlight_active = 0`.')
+    call add(l:L, '  • (v7.316) FIX ACTIVE INDENT GUIDE ĐÚNG CỘT CON TRỎ (bạn haozxje báo 2026-12-16): `s:ActiveUpdate()` trước lấy cột `((indent-1)/sw)*sw+1` (vạch của cấp CHA, lệch trái 1 cấp so với dòng con trỏ) -> đổi thành `l:col = indent(line('.')) + 1` = cột ký tự đầu tiên của dòng con trỏ (thẳng cột con trỏ khi đứng đầu dòng nội dung). Với dòng thụt đúng bội shiftwidth, ví dụ function (0) → for (4) → for (8) → if (12) → if (16): con trỏ ở dòng indent 16 → vạch `┃` ở cột 17 (trên các dòng con indent 20 của block đó), không còn ở cột 13 của block cha.')
+    call add(l:L, '  • (v7.317) FIX MẤT VẠCH ACTIVE Ở DÒNG CÙNG CẤP (vd. `let` cùng cấp với `if`) (bạn haozxje 2026-12-16): trước chỉ quét block với `indent >= col` (indent+1) nên dòng `let` indent16 có col17 không có dòng con ngay dưới → mất vạch `┃`. Nay `s:ActiveScanBlock(lnum, thresh, col, maxscan)` quét theo mức thụt lề của CHÍNH dòng con trỏ (`indent >= w_cur`), lấy cả dòng ngang cấp: nếu trong block có dòng sâu hơn (`indent >= col`, vd. 2 dòng con indent20 dưới `if`) thì vạch cột 17 vẫn sáng `┃` kể cả khi con trỏ đứng ở `let`/`endif` cùng cấp; nếu dòng con trỏ là dòng LÁ không có dòng con nào sâu hơn thì fallback về vạch sâu nhất đang hiện trên dòng đó (`((w-1)/sw)*sw+1`) để không mất vạch.')
     call add(l:L, '  • THEO LINK NỘI BỘ: đặt con trỏ lên `[text](#anchor)` (bảng Contents) rồi `<C-]>` hoặc DOUBLE-CLICK -> nhảy tới tiêu đề có slug khớp (GitHub-style, giữ dấu tiếng Việt; không khớp chính xác thì so lần 2 sau khi bỏ dấu cả hai phía; vẫn không khớp thì so TIỀN TỐ, và anchor `%xx` được giải mã). Tiêu đề thụt lề bao nhiêu cũng được. Link không nằm dưới con trỏ mà dòng chỉ có 1 link thì vẫn nhảy.  Nhảy xong TỰ VỀ NORMAL (double-click không để lại Visual mode). Lệnh: `:MdLink`.  (`:MdSyn` = soi nhóm syntax/màu dưới con trỏ) (FOLD của .md xem mục ▶ FOLDING)')
     call add(l:L, '  • `noautoread` — KHÔNG tự nạp lại file khi file đổi trên đĩa (NFS lệch giờ làm Vim tưởng file đổi liên tục -> tự reload, MẤT dòng chưa ghi, con trỏ nhảy).  Muốn nạp lại: `:e` (hoặc `:e!`). `FileChangedShell` chặn nạp lại nếu buffer còn thay đổi chưa ghi.')
     call add(l:L, '  • SWAP FILE: vẫn bật (lưới an toàn cho auto-save), nhưng dồn về `~/.vim/swp/` — không rải *.swp trong cây source')
