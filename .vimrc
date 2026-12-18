@@ -1,6 +1,6 @@
 " ╔══════════════════════════════════════════════════════════════════════════╗
 " ║  Author   : haozxje                                                      ║
-" ║  Version  : 7.311                                                        ║
+" ║  Version  : 7.312                                                        ║
 " ║  Modified : 2026-12-16                                                   ║
 " ║  Desc     : Personal GVIM configuration — themes, keymaps, WinList       ║
 " ║             (always-on) + on-demand NERDTree, statusline with            ║
@@ -1903,68 +1903,98 @@ nnoremap <silent> 0 :call GoToTab(0)<CR>
 inoremap <Home> <C-o>^
 nnoremap <Home> ^
 
-function! NormalModeTab()
-    let sw = &shiftwidth
-    let line = getline('.')
-    let col = col('.') - 1
-    let lead = matchstr(line, '^\s*')
-    let leadlen = strlen(lead)
-    if col <= leadlen
-        let next = ((col / sw) + 1) * sw
-        let newline = repeat(' ', next) . substitute(line, '^\s*', '', '')
-        silent! call setline('.', newline)
-        silent! call cursor(line('.'), next + 1)
+function! s:TabIndentLevel(width, sw) abort
+    " (v7.312) quy đổi bề rộng thụt lề về CẤP GẦN NHẤT (round to nearest,
+    " hoà đúng giữa 2 cấp thì lấy cấp nhỏ): 4sp -> 4=1, 7=2, 8=2, 11=3, 14=3.
+    " Nhờ vậy thụt lề lệch (vd. 7 thay vì 8) không bị floor() làm mất cấp khi
+    " Tab/Shift-Tab, mà được kéo về đúng cấp 4-space.
+    return (a:width + (a:sw - 1) / 2) / a:sw
+endfunction
+
+function! s:TabShiftWidth() abort
+    return &l:shiftwidth > 0 ? &l:shiftwidth
+        \ : (&l:tabstop > 0 ? &l:tabstop : 4)
+endfunction
+
+function! NormalModeTab() abort
+    let l:sw = s:TabShiftWidth()
+    let l:line = getline('.')
+    let l:col = col('.') - 1
+    let l:lead = matchstr(l:line, '^\s*')
+    let l:leadlen = strlen(l:lead)
+    let l:w = strdisplaywidth(l:lead)
+    let l:lvl = s:TabIndentLevel(l:w, l:sw)
+    if l:col <= l:leadlen
+        let l:next = (l:lvl + 1) * l:sw
+        let l:newline = repeat(' ', l:next) . substitute(l:line, '^\s*', '', '')
+        silent! call setline('.', l:newline)
+        silent! call cursor(line('.'), l:next + 1)
     else
-        execute "normal! i" . repeat(" ", sw) . "\<Esc>"
+        execute "normal! i" . repeat(" ", l:sw) . "\<Esc>"
     endif
 endfunction
 
-function! NormalModeShiftTab()
-    let sw = &shiftwidth
-    let line = getline('.')
-    let col = col('.') - 1
-    let lead = matchstr(line, '^\s*')
-    let leadlen = strlen(lead)
-    if col <= leadlen && leadlen > 0
-        let n = min([sw, leadlen])
-        let newline = repeat(' ', leadlen - n) . substitute(line, '^\s*', '', '')
-        silent! call setline('.', newline)
-        silent! call cursor(line('.'), col - n + 1 > 0 ? col - n + 1 : 1)
+function! NormalModeShiftTab() abort
+    let l:sw = s:TabShiftWidth()
+    let l:line = getline('.')
+    let l:col = col('.') - 1
+    let l:lead = matchstr(l:line, '^\s*')
+    let l:leadlen = strlen(l:lead)
+    let l:w = strdisplaywidth(l:lead)
+    let l:lvl = s:TabIndentLevel(l:w, l:sw)
+    if l:col <= l:leadlen && l:w > 0
+        let l:last = (l:lvl > 0 ? l:lvl - 1 : 0) * l:sw
+        let l:newline = repeat(' ', l:last) . substitute(l:line, '^\s*', '', '')
+        silent! call setline('.', l:newline)
+        silent! call cursor(line('.'), l:last + 1)
     else
-        let before = matchstr(line[:col-1], '\s*$')
-        let n = min([sw, strlen(before)])
-        if n > 0
-            execute "normal! " . n . "dh"
+        let l:before = matchstr(l:line[:l:col - 1], '\s*$')
+        let l:n = min([l:sw, strlen(l:before)])
+        if l:n > 0
+            execute "normal! " . l:n . "dh"
         endif
     endif
 endfunction
 
-function! VisualModeTab()
-    let sw = &shiftwidth
+function! VisualModeTab() abort
+    let l:sw = s:TabShiftWidth()
     let l1 = line("'<")
     let l2 = line("'>")
-    for i in range(l1, l2)
-        let line = getline(i)
-        let lead = matchstr(line, '^\s*')
-        let leadlen = strlen(lead)
-        let next = ((leadlen / sw) + 1) * sw
-        let newline = repeat(' ', next) . substitute(line, '^\s*', '', '')
-        silent! call setline(i, newline)
+    if l1 > l2
+        let [l1, l2] = [l2, l1]
+    endif
+    for l:i in range(l1, l2)
+        let l:line = getline(l:i)
+        if l:line =~# '^\s*$'
+            continue
+        endif
+        let l:lead = matchstr(l:line, '^\s*')
+        let l:w = strdisplaywidth(l:lead)
+        let l:lvl = s:TabIndentLevel(l:w, l:sw)
+        let l:next = (l:lvl + 1) * l:sw
+        let l:newline = repeat(' ', l:next) . substitute(l:line, '^\s*', '', '')
+        silent! call setline(l:i, l:newline)
     endfor
 endfunction
 
-function! VisualModeShiftTab()
-    let sw = &shiftwidth
+function! VisualModeShiftTab() abort
+    let l:sw = s:TabShiftWidth()
     let l1 = line("'<")
     let l2 = line("'>")
-    for i in range(l1, l2)
-        let line = getline(i)
-        let lead = matchstr(line, '^\s*')
-        let leadlen = strlen(lead)
-        let last = ((leadlen - 1) / sw) * sw
-        if last < 0 | let last = 0 | endif
-        let newline = repeat(' ', last) . substitute(line, '^\s*', '', '')
-        silent! call setline(i, newline)
+    if l1 > l2
+        let [l1, l2] = [l2, l1]
+    endif
+    for l:i in range(l1, l2)
+        let l:line = getline(l:i)
+        if l:line =~# '^\s*$'
+            continue
+        endif
+        let l:lead = matchstr(l:line, '^\s*')
+        let l:w = strdisplaywidth(l:lead)
+        let l:lvl = s:TabIndentLevel(l:w, l:sw)
+        let l:last = (l:lvl > 0 ? l:lvl - 1 : 0) * l:sw
+        let l:newline = repeat(' ', l:last) . substitute(l:line, '^\s*', '', '')
+        silent! call setline(l:i, l:newline)
     endfor
 endfunction
 
@@ -6134,6 +6164,7 @@ function! s:VimrcManualContent() abort
     call add(l:L, '  • (v7.309) WINLIST PHẲNG — BỎ HEADER TAB, BỎ DẤU `>` HIỂN THỊ, HIGHLIGHT FILE HIỆN TẠI (bạn haozxje yêu cầu 2026-12-16): `WinListBuildAllTabLines()` duyệt mọi tab/cửa sổ, chỉ lấy file (bt rỗng/acwrite; bỏ WinList/NERDTree/terminal/đặc biệt), gom theo thư mục thật (`dirpath`) — dòng heading `…/dir` rồi các file của thư mục đó (v7.310 bỏ đánh số file); KHÔNG in `=== Tab N ===`. File active = `s:CurrentContentBuf()` của tab hiện tại: line có marker nội bộ `> ` (padding đủ bề ngang) + `WinListApplySyntax()` thêm `WinListActiveMark /^>/ contained conceal cchar= ` nên `>` bị ẩn thành space, chỉ còn NỀN XANH của WinListActive + chữ trắng. `s:WinListGoWindow()` đổi thành quét tab hiện tại -> prefer_tab -> mọi tab còn lại; `WinListJump()` bỏ đoạn quét header tab, chỉ parse entry/heading rồi FocusEntry(…, -1, 0). `s:WinListEntryDir()`/`EntryLine()` giữ nguyên từ v7.308. Đã test: phẳng 2 tab/6 file gom 4 thư mục đúng, không còn dòng `=== Tab`, active line conceal [1, " ", 2] + bg #003366, nhảy từ tab 2 sang file ở tab 1 OK.')
     call add(l:L, '  • (v7.310) WINLIST `[x]` TAB + STATUSLINE TỔNG (bạn haozxje yêu cầu 2026-12-16): BỎ số thứ tự file; mỗi entry chỉ còn `  [x] tên_file [+]` với `x` = số thứ tự TAB (1-based) nơi file đang mở, active `> [x] tên_file` (dấu `>` vẫn ẩn bằng conceal nên thẳng cột với dòng thường); thêm highlight `WinListTab` / `WinListActiveTab` vàng #e5c07b bold; các regex parse entry đổi thành `^[> ]*\[\d\+\] ` (`s:WinListEntryName`, `s:WinListEntryLine`, `WinListJump`). `WinListStatusLine()` đổi thành `[winlist] <N> files <M> tabs` (N = tổng file đang mở, M = tổng số tab); bỏ danh sách Tabs và vị trí tab/total.')
     call add(l:L, '  • (v7.311) FIX WINLIST KHÔNG TỰ MỞ Ở CÁC TAB KHÁC + STATUSLINE ĐẾM FILE DUY NHẤT (bạn haozxje báo 2026-12-16): (1) `WinListOnTabLeave()` trước đây thấy `s:WinListTabState()` (mặc định ON cho tab chưa set) mà `!WinListIsOpen()` là đặt `t:winlist_on = 0` — nên tab mới tạo chưa kịp mở panel mà bị rời đi ngay (vd. `gvim -p` mở nhiều tab, NERDTree `T` mở tab mới rồi quay về tab cũ, session restore dựng nhiều `tabnew`) bị khoá OFF vĩnh viễn. Nay chỉ đồng bộ OFF khi tab được set TƯỜNG MINH `t:winlist_on == 1` VÀ `t:winlist_opened == 1` (marker mới, đặt trong `CombinedPanelOpen()` khi panel thực sự mở; `WinListOnTabNew()` đặt 0) mà panel không còn (đóng tay bằng `:q`/`:close`). Tab mặc định-ON chưa mở panel giữ nguyên trạng thái -> lần vào tab sẽ do `TabEnter`/`s:EnsureWinListInTab()` mở panel. (2) `s:WinListTotalFiles()` đếm theo dict `l:seen` key = `fnamemodify(bufname(buf), '':p'')` (file chưa có tên key `buf:<nr>`) -> file trùng path mở ở nhiều tab/split chỉ cộng 1 vào statusline `[winlist] x files y tabs`. (3) `s:SessionFiles()` sort MỚI NHẤT LÊN ĐẦU cho F2 session picker: khoá chính là trường `saved` trong JSON (`YYYY-MM-DD HH:MM:SS`, giảm dần — đúng thứ tự đang hiện trên dòng `===`), thiếu/hỏng mới fallback stamp `YYYYMMDD-HHMMSS` trong tên file rồi mtime; tie-break mtime (`s:SessionSortKey()`).')
+    call add(l:L, '  • (v7.312) SỬA HÀM TAB / SHIFT-TAB (bạn haozxje yêu cầu 2026-12-16): `VisualModeTab()`/`VisualModeShiftTab()` + `NormalModeTab()`/`NormalModeShiftTab()` trước đây dùng `leadlen / sw` (floor khi Tab, `(leadlen-1)/sw` khi Shift-Tab) nên dòng lệch cấp (vd. 7 space với sw=4) bị xếp sai — Tab 4/7/4 ra 8/8/8 làm mất cấp lồng `begin/test/end`, Shift-Tab dòng 14 ra 12 (chỉ bớt 2 thay vì 1 cấp). Nay quy đổi về CẤP GẦN NHẤT trước (`s:TabIndentLevel()`: `(width + (sw-1)/2) / sw`, hoà giữa 2 cấp lấy cấp nhỏ) rồi ±1 cấp: 4/7/4 Tab → 8/12/8; Shift-Tab 8/14/8 → 4/8/4, 8/11/8 → 4/8/4, 4/7/4 → 0/4/0. Bỏ qua dòng trống khi indent/outdent visual (không sinh trailing space); dùng `strdisplaywidth()` cho tab; `s:TabShiftWidth()` fallback shiftwidth 0 -> tabstop -> 4.')
     call add(l:L, '  • THEO LINK NỘI BỘ: đặt con trỏ lên `[text](#anchor)` (bảng Contents) rồi `<C-]>` hoặc DOUBLE-CLICK -> nhảy tới tiêu đề có slug khớp (GitHub-style, giữ dấu tiếng Việt; không khớp chính xác thì so lần 2 sau khi bỏ dấu cả hai phía; vẫn không khớp thì so TIỀN TỐ, và anchor `%xx` được giải mã). Tiêu đề thụt lề bao nhiêu cũng được. Link không nằm dưới con trỏ mà dòng chỉ có 1 link thì vẫn nhảy.  Nhảy xong TỰ VỀ NORMAL (double-click không để lại Visual mode). Lệnh: `:MdLink`.  (`:MdSyn` = soi nhóm syntax/màu dưới con trỏ) (FOLD của .md xem mục ▶ FOLDING)')
     call add(l:L, '  • `noautoread` — KHÔNG tự nạp lại file khi file đổi trên đĩa (NFS lệch giờ làm Vim tưởng file đổi liên tục -> tự reload, MẤT dòng chưa ghi, con trỏ nhảy).  Muốn nạp lại: `:e` (hoặc `:e!`). `FileChangedShell` chặn nạp lại nếu buffer còn thay đổi chưa ghi.')
     call add(l:L, '  • SWAP FILE: vẫn bật (lưới an toàn cho auto-save), nhưng dồn về `~/.vim/swp/` — không rải *.swp trong cây source')
