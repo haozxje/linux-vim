@@ -57,6 +57,7 @@ nnoremap s <Nop>
 nnoremap c <Nop>
 nnoremap v <Nop>
 nnoremap d <Nop>
+nnoremap e <Nop>
 
 " ── Xoá / dán: disable cả Visual mode (dễ mất đoạn text khi bấm nhầm) ───────
 nnoremap x     <Nop>
