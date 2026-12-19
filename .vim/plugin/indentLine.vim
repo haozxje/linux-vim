@@ -97,11 +97,9 @@ function! s:InitColor()
     let l:act  = type(l:ac) == type([]) ? get(l:ac, 1, 24) : 24
     execute printf('highlight IndentLineActive guifg=%s ctermfg=%s guibg=NONE ctermbg=NONE gui=NONE cterm=NONE',
         \ l:agui, l:act)
-    if exists('*prop_type_add') && exists('*prop_type_get')
-        if empty(prop_type_get('IndentLineActiveText'))
-            silent! call prop_type_add('IndentLineActiveText', {'highlight': 'IndentLineActive'})
-        endif
-    endif
+    " (v7.350) FALLBACK khi không có popup: tô nền ô space thành 1 ô xanh đặc.
+    execute printf('highlight IndentLineActiveBar guifg=%s guibg=%s ctermfg=%s ctermbg=%s gui=NONE cterm=NONE term=NONE',
+        \ l:agui, l:agui, l:act, l:act)
 
     if &term ==# "linux"
         if &background ==# "light"
@@ -447,202 +445,176 @@ function! s:LeadingSpaceToggle()
     endif
 endfunction
 
-"{{{1 Active indent guide: text property overlay (Vim 9.1+ textprop)
-function! s:ActiveTextClear() abort
-    call s:ActivePopupClose()
-    if !exists('*prop_remove')
-        return
+"{{{1 Active indent guide — POPUP 1 Ô MỎNG MÀU XANH + FALLBACK Ô XANH ĐẶC (v7.350)
+" Lịch sử: v7.315-7.348 vẽ active bằng conceal cchar rỗng (0 width) + virtual
+" text -> nhiều lần ẩn chữ/xô lệch, đặc biệt với file thụt trộn tab+space.
+" Từ v7.349: KHÔNG conceal, KHÔNG text property/virtual text.
+"   - Vạch active = các POPUP 1 ô (ký tự `│`, highlight IndentLineActive xanh
+"     #2f5d87) đè lên ĐÚNG ô space của vạch trong phần thụt đầu dòng, theo
+"     screenpos() — không đụng buffer, không đổi độ rộng, không che chữ.
+"   - v7.350: bỏ điều kiện bắt buộc expandtab (trước đây file không expandtab
+"     => không có highlight nào). Với noexpandtab thì đổi cột hiển thị `a:col`
+"     sang byte index bằng virtcol2col() rồi mới đặt popup (bỏ qua ô không phải
+"     space). Nếu KHÔNG có popup_create/screenpos (hoặc popup tạo thất bại)
+"     thì fallback = matchadd group IndentLineActiveBar (tô nền ô space thành
+"     1 ô xanh đặc) — cũng không conceal/không đổi độ rộng nên không ẩn chữ.
+let s:active_popups = []
+let s:active_popup_sig = ''
+
+function! s:ActiveBarClear() abort
+    if exists('w:indentLine_activeBar') && w:indentLine_activeBar != -1
+        try
+            call matchdelete(w:indentLine_activeBar)
+        catch /^Vim\%((\a\+)\)\=:E80[23]/
+        endtry
+        let w:indentLine_activeBar = -1
     endif
-    if exists('b:indentLine_activePropLines')
-        let l:seen = {}
-        for l:ln in b:indentLine_activePropLines
-            if !has_key(l:seen, l:ln)
-                let l:seen[l:ln] = 1
-                try
-                    call prop_remove({'type': 'IndentLineActiveText'}, l:ln)
-                catch /^Vim\%((\a\+)\)\=:E/
-                endtry
-            endif
-        endfor
-        unlet! b:indentLine_activePropLines
-    endif
-    let w:indentLine_activeSig = ''
 endfunction
 
-function! s:ActivePopupClose() abort
-    if exists('w:indentLine_activePopupId') && w:indentLine_activePopupId > 0
-        if exists('*popup_close')
-            silent! call popup_close(w:indentLine_activePopupId)
-        endif
-        let w:indentLine_activePopupId = -1
-    endif
-    let w:indentLine_activePopupKey = ''
-endfunction
-
-function! s:ActivePopupShow(lnum, col) abort
-    " (v7.338) Vẽ glyph xanh của active guide trên ĐÚNG dòng con trỏ bằng popup
-    " 1 ô trong suốt (không đụng buffer/virtual text nên cursor, virtcol,
-    " cursorcolumn, lên/xuống, click chuột đều không bị lệch).
-    if !exists('*popup_create') || !exists('*screenpos')
-        \ || !hlexists('IndentLineActive')
-        call s:ActivePopupClose()
+function! s:ActiveBarFallback(top, bot, col) abort
+    call s:ActiveBarClear()
+    if a:col < 1 || a:top < 1 || a:bot < a:top
         return
     endif
-    " (v7.341) KỂ CẢ khi con trỏ đứng ĐÚNG ô vạch xanh (ccol == col) vẫn vẽ
-    " popup glyph xanh — trước đây bỏ qua chỗ này nên còn 'sót màu' xám đúng
-    " ô con trỏ (ảnh 59). Popup trong suốt chỉ phủ glyph, cursor bar vẫn thấy.
-    let l:ok = 0
-    if getline(a:lnum) !~# '^\s*$'
-        \ && indent(a:lnum) >= a:col
-        \ && strpart(getline(a:lnum), a:col - 1, 1) ==# ' '
-        let l:ok = 1
+    if &l:expandtab && a:col >= 2
+        let l:pat = '^\%>' . (a:top - 1) . 'l\%<' . (a:bot + 1)
+            \ . 'l \{' . (a:col - 1) . '\}\zs '
+    else
+        let l:pat = '^\%>' . (a:top - 1) . 'l\%<' . (a:bot + 1)
+            \ . 'l\s\+\zs\%' . a:col . 'v '
     endif
-    if !l:ok
-        call s:ActivePopupClose()
-        return
-    endif
-    let l:sp = screenpos(win_getid(), a:lnum, a:col)
-    if empty(l:sp) || l:sp.row <= 0 || l:sp.col <= 0
-        call s:ActivePopupClose()
-        return
-    endif
-    let l:key = join([bufnr('%'), b:changedtick, a:lnum, a:col,
-        \ l:sp.row, l:sp.col, line('w0'), line('w$'),
-        \ g:indentLine_active_char], ':')
-    if exists('w:indentLine_activePopupKey') && w:indentLine_activePopupKey ==# l:key
-        \ && exists('w:indentLine_activePopupId') && w:indentLine_activePopupId > 0
-        return
-    endif
-    call s:ActivePopupClose()
-    let l:id = 0
     try
-        let l:id = popup_create(g:indentLine_active_char, {
-            \ 'line': l:sp.row, 'col': l:sp.col,
-            \ 'padding': [0, 0, 0, 0], 'border': [0, 0, 0, 0],
-            \ 'highlight': 'IndentLineActive', 'wrap': 0,
-            \ 'mapping': 0, 'drag': 0, 'resize': 0, 'close': 'none'})
-    catch /^Vim\%((\a\+)\)\=:E/
-        let l:id = 0
+        let w:indentLine_activeBar = matchadd('IndentLineActiveBar', l:pat, 50, -1)
+    catch /^Vim\%((\a\+)\)\=:E80[23]/
+        let w:indentLine_activeBar = -1
     endtry
-    let w:indentLine_activePopupId = l:id > 0 ? l:id : -1
-    let w:indentLine_activePopupKey = l:key
 endfunction
 
-function! s:ActiveTextShow(top, bot, col) abort
-    if !exists('*prop_add') || !exists('*prop_type_add') || !exists('*prop_remove')
+function! s:ActivePopupsClose() abort
+    for l:id in s:active_popups
+        if l:id > 0 && exists('*popup_close')
+            silent! call popup_close(l:id)
+        endif
+    endfor
+    let s:active_popups = []
+    let s:active_popup_sig = ''
+    call s:ActiveBarClear()
+endfunction
+
+" (v7.351) Tạo popup chịu lỗi: thử lần lượt từ dict đầy đủ đến tối thiểu —
+" Vim 8.1/8.2 bản cũ có thể không nhận vài key ('scrollbar', 'drag'...), khi
+" đó popup_create() ném E và trước đây cả vạch active bị mất. Trả id > 0 nếu OK.
+function! s:PopupTryCreate(text, row, col) abort
+    let l:base = {'line': a:row, 'col': a:col,
+        \ 'highlight': 'IndentLineActive', 'wrap': 0}
+    let l:extras = [
+        \ {'padding': [0, 0, 0, 0], 'border': [0, 0, 0, 0],
+        \  'mapping': 0, 'drag': 0, 'resize': 0, 'close': 'none'},
+        \ {'padding': [0, 0, 0, 0], 'border': [0, 0, 0, 0],
+        \  'mapping': 0, 'close': 'none'},
+        \ {'padding': [0, 0, 0, 0], 'border': [0, 0, 0, 0]},
+        \ {}
+        \ ]
+    for l:ex in l:extras
+        let l:opts = extend(copy(l:base), l:ex)
+        let l:id = 0
+        try
+            let l:id = popup_create(a:text, l:opts)
+        catch /^Vim\%((\a\+)\)\=:E/
+            let l:id = 0
+        endtry
+        if l:id > 0
+            return l:id
+        endif
+    endfor
+    return 0
+endfunction
+
+function! s:ActivePopupsShow(top, bot, col) abort
+    if a:col < 1 || a:top < 1 || a:bot < a:top
+        call s:ActivePopupsClose()
         return
     endif
-    if exists('*prop_type_get') && empty(prop_type_get('IndentLineActiveText'))
-        silent! call prop_type_add('IndentLineActiveText', {'highlight': 'IndentLineActive'})
+    if !exists('*popup_create') || !exists('*screenpos')
+        call s:ActivePopupsClose()
+        call s:ActiveBarFallback(a:top, a:bot, a:col)
+        return
     endif
-    " (v7.324) CHỈ đặt property cho các dòng ĐANG HIỂN THỊ trong cửa sổ (thay vì
-    " cả block tới 600 dòng) + cache theo signature để con trỏ di chuyển trong
-    " cùng block không phải xoá/tạo lại property (hết khựng con trỏ).
+    if !hlexists('IndentLineActive')
+        silent! hi IndentLineActive guifg=#2f5d87 ctermfg=24 guibg=NONE ctermbg=NONE gui=NONE cterm=NONE term=NONE
+    endif
     let l:w0 = line('w0')
     let l:w1 = line('w$')
     let l:lo = max([a:top, l:w0])
     let l:hi = min([a:bot, l:w1])
-    " (v7.337/v7.338) Dòng con trỏ LUÔN tách khỏi textprop overlay (hide 0-width
-    " + virtual text) vì Vim/GVim cộng virtual text vào virtcol khiến cursor/
-    " cursorcolumn/click/lên-xuống lệch 1 ô (ảnh 46/52/53). Dòng con trỏ được
-    " vẽ glyph xanh bằng POPUP 1 ô (s:ActivePopupShow) — không đổi buffer, không
-    " ảnh hưởng vị trí con trỏ — nên vạch xanh vẫn liền mạch trên dòng con trỏ
-    " (ảnh 55) mà không mất màu/không lệch cursor.
-    let l:excl = line('.')
     let l:sig = join([bufnr('%'), b:changedtick, a:col, a:top, a:bot,
-        \ l:w0, l:w1, l:excl, g:indentLine_active_char], ':')
-    if exists('w:indentLine_activeSig') && w:indentLine_activeSig ==# l:sig
-        call s:ActivePopupShow(l:excl, a:col)
+        \ l:w0, l:w1, winheight(0), &columns, &lines, &l:expandtab,
+        \ g:indentLine_active_char], ':')
+    if s:active_popup_sig ==# l:sig && !empty(s:active_popups)
         return
     endif
-    let l:lines = []
-    if l:lo <= l:hi
-        for l:lnum in range(l:lo, l:hi)
-            if l:lnum != l:excl
-                \ && getline(l:lnum) !~# '^\s*$' && indent(l:lnum) >= a:col
-                call add(l:lines, l:lnum)
+    call s:ActivePopupsClose()
+    if l:lo > l:hi
+        let s:active_popup_sig = l:sig
+        return
+    endif
+    let l:ids = []
+    let l:eligible = 0
+    for l:lnum in range(l:lo, l:hi)
+        let l:s = getline(l:lnum)
+        if l:s =~# '^\s*$'
+            continue
+        endif
+        let l:bidx = 0
+        if &l:expandtab
+            " Guard: a:col byte đầu toàn SPACE -> ô cần vẽ là ô trống trong phần
+            " thụt, popup chỉ che đúng ô space đó.
+            if strlen(l:s) < a:col || strpart(l:s, 0, a:col) !~# '^ \+$'
+                continue
             endif
-        endfor
-    endif
-    call s:ActiveTextClear()
-    if exists('w:indentLine_activeId') && w:indentLine_activeId != -1
-        try
-            call matchdelete(w:indentLine_activeId)
-        catch /^Vim\%((\a\+)\)\=:E80[23]/
-        endtry
-        let w:indentLine_activeId = -1
-    endif
-    if exists('w:indentLine_activeProtectId') && w:indentLine_activeProtectId != -1
-        try
-            call matchdelete(w:indentLine_activeProtectId)
-        catch /^Vim\%((\a\+)\)\=:E80[23]/
-        endtry
-        let w:indentLine_activeProtectId = -1
-    endif
-    if empty(l:lines)
-        let w:indentLine_activeSig = l:sig
-        call s:ActivePopupShow(l:excl, a:col)
-        return
-    endif
-    let l:cp = &l:expandtab ? 'c' : 'v'
-    " (v7.337) CHỈ hide trong vùng ĐANG HIỂN THỊ l:lo..l:hi (lúc tạo như vậy):
-    " trước đây range phủ a:top..a:bot cả những dòng offscreen chưa có prop
-    " -> khi cuộn/jump tới dòng mới, hide match 0-width áp ngay trong khi prop
-    " virtual chưa có (debounce 30ms) -> line bị glitch/mất thụt (ảnh 54).
-    " Giờ dòng mới xuất hiện vẫn là vạch xám bình thường tới khi ActiveUpdate
-    " thêm prop xanh; không bao giờ có ô 0-width thiếu glyph.
-    let l:pat = '^\%>' . (l:lo - 1) . 'l\%<' . (l:hi + 1)
-        \ . 'l\s\+\zs\%' . a:col . l:cp . ' \ze\s*\S'
-    try
-        let w:indentLine_activeId = matchadd('Conceal', l:pat, 50, -1,
-            \ {'conceal': ''})
-    catch /^Vim\%((\a\+)\)\=:E80[23]/
-        let w:indentLine_activeId = -1
-        return
-    endtry
-    " Khôi phục ô space trên dòng con trỏ về conceal bình thường (rộng 1,
-    " ký tự gốc) — dòng này không có prop nên không bị hide 0-width; popup sẽ
-    " vẽ glyph xanh đè lên trên.
-    let l:ppat = '^\%' . l:excl . 'l\s\+\zs\%' . a:col . l:cp . ' '
-    try
-        let w:indentLine_activeProtectId = matchadd('Conceal', l:ppat,
-            \ 60, -1, {'conceal': g:indentLine_char})
-    catch /^Vim\%((\a\+)\)\=:E80[23]/
-        let w:indentLine_activeProtectId = -1
-    endtry
-    let b:indentLine_activePropLines = l:lines
-    for l:lnum in l:lines
-        try
-            " (v7.326) Đặt virtual text vào cột col+1 (SAU ô space đã che 0-width)
-            " thay vì col: hiển thị y hệt nhưng con trỏ ở col nằm BÊN TRÁI glyph,
-            " bấm Left/Right qua glyph trong 1 nhịp (hết cảnh kẹt phải bấm 2 lần).
-            call prop_add(l:lnum, a:col + 1,
-                \ {'type': 'IndentLineActiveText', 'text': g:indentLine_active_char})
-        catch /^Vim\%((\a\+)\)\=:E/
-        endtry
+            let l:bidx = a:col
+        else
+            " noexpandtab: a:col là cột hiển thị (virtual column) -> đổi ra byte
+            " index; chỉ nhận khi ký tự ở đó là SPACE nằm trong phần thụt.
+            if !exists('*virtcol2col')
+                continue
+            endif
+            let l:bidx = virtcol2col(win_getid(), l:lnum, a:col)
+            if l:bidx <= 0 || l:bidx > strlen(l:s)
+                continue
+            endif
+            if strpart(l:s, l:bidx - 1, 1) !=# ' '
+                continue
+            endif
+            if strpart(l:s, 0, l:bidx - 1) !~# '^[ \t]*$'
+                continue
+            endif
+            if indent(l:lnum) < a:col
+                continue
+            endif
+        endif
+        let l:eligible += 1
+        let l:sp = screenpos(win_getid(), l:lnum, l:bidx)
+        if empty(l:sp) || l:sp.row <= 0 || l:sp.col <= 0
+            continue
+        endif
+        let l:id = s:PopupTryCreate(g:indentLine_active_char,
+            \ l:sp.row, l:sp.col)
+        if l:id > 0
+            call add(l:ids, l:id)
+        endif
     endfor
-    let w:indentLine_activeSig = l:sig
-    call s:ActivePopupShow(l:excl, a:col)
+    let s:active_popups = l:ids
+    let s:active_popup_sig = l:sig
+    " (v7.350) Có dòng đủ điều kiện nhưng KHÔNG tạo được popup nào -> dùng
+    " fallback ô xanh đặc (matchadd) để chắc chắn vẫn thấy highlight.
+    if l:eligible > 0 && empty(l:ids)
+        call s:ActiveBarFallback(a:top, a:bot, a:col)
+    endif
 endfunction
 
-"{{{1 Active indent guide: đổi vạch của CẤP HIỆN TẠI thành nét liền đậm (v7.315)
 function! s:ActiveClear() abort
-    call s:ActiveTextClear()
-    let w:indentLine_activeSig = ''
-    if exists('w:indentLine_activeId') && w:indentLine_activeId != -1
-        try
-            call matchdelete(w:indentLine_activeId)
-        catch /^Vim\%((\a\+)\)\=:E80[23]/
-        endtry
-        let w:indentLine_activeId = -1
-    endif
-    if exists('w:indentLine_activeProtectId') && w:indentLine_activeProtectId != -1
-        try
-            call matchdelete(w:indentLine_activeProtectId)
-        catch /^Vim\%((\a\+)\)\=:E80[23]/
-        endtry
-        let w:indentLine_activeProtectId = -1
-    endif
+    call s:ActivePopupsClose()
     if exists('w:indentLine_activeTimer') && w:indentLine_activeTimer != -1
         silent! call timer_stop(w:indentLine_activeTimer)
         let w:indentLine_activeTimer = -1
@@ -942,35 +914,7 @@ function! s:ActiveUpdate() abort
     endif
     endif
 
-    if exists('*prop_add') && exists('*prop_type_add') && exists('*prop_remove')
-        \ && len(win_findbuf(bufnr('%'))) <= 1
-        " (v7.322) Vim 9.1+ textprop: che ô space bằng conceal rỗng (0 width) +
-        " chèn virtual text `┆` màu xanh qua prop_add -> không dùng popup nên
-        " không chặn chuột/Ctrl-L/Visual, không lag.
-        call s:ActiveTextShow(l:top, l:bot, l:col)
-        return
-    endif
-    call s:ActiveTextClear()
-    if exists('w:indentLine_activeId') && w:indentLine_activeId != -1
-        try
-            call matchdelete(w:indentLine_activeId)
-        catch /^Vim\%((\a\+)\)\=:E80[23]/
-        endtry
-        let w:indentLine_activeId = -1
-    endif
-    let l:cp = &l:expandtab ? 'c' : 'v'
-    if l:col <= 1
-        let l:pat = '^\%>' . (l:top - 1) . 'l\%<' . (l:bot + 1) . 'l '
-    else
-        let l:pat = '^\%>' . (l:top - 1) . 'l\%<' . (l:bot + 1)
-            \ . 'l\s\+\zs\%' . l:col . l:cp . ' '
-    endif
-    try
-        let w:indentLine_activeId = matchadd('Conceal', l:pat, 50, -1,
-            \ {'conceal': get(g:, 'indentLine_active_fallback_char', '│')})
-    catch /^Vim\%((\a\+)\)\=:E80[23]/
-        let w:indentLine_activeId = -1
-    endtry
+    call s:ActivePopupsShow(l:top, l:bot, l:col)
 endfunction
 
 "{{{1 augroup indentLine
@@ -1032,5 +976,13 @@ else
     command! -bar LeadingSpaceDisable call s:LeadingSpaceDisable()
 endif
 command! LeadingSpaceToggle call s:LeadingSpaceToggle()
+
+" (v7.349) dọn prop của cơ chế cũ (nếu plugin được nạp lại trong phiên
+" đang mở) + đóng popup active cũ.
+if exists('*prop_type_get') && exists('*prop_type_delete')
+    \ && !empty(prop_type_get('IndentLineActiveText'))
+    silent! call prop_type_delete('IndentLineActiveText')
+endif
+silent! call s:ActivePopupsClose()
 
 " vim:et:ts=4:sw=4:fdm=marker:fmr={{{,}}}
