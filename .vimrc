@@ -1,7 +1,7 @@
 " ╔══════════════════════════════════════════════════════════════════════════╗
 " ║  Author   : haozxje                                                      ║
-" ║  Version  : 7.344                                                        ║
-" ║  Modified : 2026-12-17                                                   ║
+" ║  Version  : 7.345                                                        ║
+" ║  Modified : 2026-12-19                                                   ║
 " ║  Desc     : Personal GVIM configuration — themes, keymaps, WinList       ║
 " ║             (always-on) + on-demand NERDTree, statusline with            ║
 " ║             [CL:TL], panel-aware tab label & window title, diff,         ║
@@ -4371,6 +4371,15 @@ function! s:WinListGoWindow(nr, prefer_tab, display_idx) abort
         let l:w = s:WinListWindowInTab(a:nr, a:display_idx)
         if l:w != -1
             execute l:w . 'wincmd w'
+            " (v7.345) `noautocmd tabnext` ở trên NUỐT luôn TabEnter -> WinListOnTabEnter
+            " không chạy -> tab đích đang ON mặc định mà chưa từng mở panel (tab mở nền,
+            " tab dựng lại từ session...) thì KHÔNG có WinList. Hẹn EnsureWinListInTab
+            " y như TabEnter; nó thấy s:wl_quiet_until nên tự hoãn 500ms cho cú nhảy
+            " khỏi bị `topleft split` chen ngang.
+            if tabpagenr() != l:curtab
+                let l:tgt = tabpagenr()
+                call timer_start(20, {-> s:EnsureWinListInTab(l:tgt)})
+            endif
             return 1
         endif
     endfor
@@ -6589,6 +6598,7 @@ function! s:VimrcManualContent() abort
     call add(l:L, '  • (v7.342) INSERT ENTER GIỮ NGUYÊN INDENT (bạn haozxje yêu cầu): tắt `indentexpr`, `cindent`, `smartindent`, `indentkeys` cho buffer code (trừ md/markdown) bằng `timer_start(0)` sau FileType để đè các indent script/ftplugin (vd. `GetVerilogSystemVerilogIndent()`/`SystemVerilogIndent()` làm Enter sau `begin` tự tăng 1 cấp). Chỉ còn `autoindent`: gõ Enter trong Insert sẽ copy đúng độ thụt của dòng hiện tại, không tự lên/xuống level.')
     call add(l:L, '  • (v7.343) ĐỔI NÉT INDENT: MẶC ĐỊNH `│` LIỀN MẢNH + HIGHLIGHT `│` LIỀN MẢNH MÀU XANH (bạn haozxje yêu cầu): `g:indentLine_char = ''│''` (U+2502 light vertical, thay `┆`) và `g:indentLine_active_char = ''│''` (màu xanh #2f5d87 giữ nguyên) — mọi cấp vạch nền là nét liền mảnh; vạch cấp hiện tại cũng nét liền mảnh nhưng màu xanh.')
     call add(l:L, '  • (v7.344) FIX RELOAD LIÊN TỤC + MẤT SYNTAX/INDENT LINE + E21 NOMODIFIABLE (ảnh 60/61): (1) `s:AutoSaveWrite()` ghi trong autocmd (InsertLeave/CursorHold) bị Vim chặn BufWritePost nên `b:haoz_ftime` cũ -> `s:HaozCheckTimeSafe()` tưởng file đổi trên đĩa, gọi `checktime` reload liên tục sau mỗi lần Esc/gõ. Thêm `s:AutoSaveStamp()` cập nhật `b:haoz_ftime` ngay sau mỗi `:write`; `s:HaozCheckTimeSafe()` bỏ qua khi đang Insert/Replace (`mode()=~''^[iR]''`). (2) WinList không bao giờ `wincmd` + `setlocal` lên buffer khác nữa: thêm `s:WinListWriteBuf()` ghi thẳng buffer `__WindowList__` bằng `deletebufline()/setbufline()` (+ fallback có guard tên buffer), `s:WinListApplySyntaxSafe()` dùng `win_execute()` vào đúng cửa sổ WinList, `WinListApplySyntax()` có hard guard `bufname(''%'') !=# WinListBufName()` -> không bao giờ `syntax clear`/`setlocal nomodifiable` lên buffer code. (3) Thêm `s:HaozHealCodeBuf()` (BufEnter/WinEnter/FileType/BufWinEnter/CursorHold): tự bật lại `modifiable`, nạp lại syntax theo filetype và reset indent line cho buffer code từng bị làm bẩn.')
+    call add(l:L, '  • (v7.345) FIX NHẢY FILE BẰNG WINLIST SANG TAB KHÁC KHÔNG MỞ WINLIST CỦA TAB ĐÍCH (bạn haozxje báo 2026-12-19): `s:WinListGoWindow()` đổi tab bằng `noautocmd tabnext N` nên Vim KHÔNG bắn `TabEnter` -> `WinListOnTabEnter()` không chạy -> `s:EnsureWinListInTab()` không được hẹn -> tab đích đang ON mặc định mà chưa từng mở panel (tab mở nền, tab dựng lại từ session, tab tạo bằng `noautocmd tabnew`...) nằm trơ không có WinList. Nay sau khi nhảy sang tab khác (so với `l:curtab` lúc bắt đầu nhảy) hàm tự hẹn `timer_start(20, EnsureWinListInTab(tab đích))` y như `TabEnter`; `EnsureWinListInTab` thấy `s:wl_quiet_until` nên tự hoãn 500ms cho `topleft split` khỏi chen ngang cú nhảy (reassert tick giữ con trỏ ở file đích), rồi panel tab đích tự mở. Tab đã tắt WinList (`t:winlist_on = 0`) vẫn giữ nguyên trạng thái đóng; tab đã có panel thì chỉ refresh như cũ. Test wl168/wl169: tab đích ON chưa có panel -> sau jump tab=2 open=1, panel đúng active `> [3] c.sv`; tab OFF -> open=0; nhảy trong cùng tab không đổi gì.')
     call add(l:L, '  • THEO LINK NỘI BỘ: đặt con trỏ lên `[text](#anchor)` (bảng Contents) rồi `<C-]>` hoặc DOUBLE-CLICK -> nhảy tới tiêu đề có slug khớp (GitHub-style, giữ dấu tiếng Việt; không khớp chính xác thì so lần 2 sau khi bỏ dấu cả hai phía; vẫn không khớp thì so TIỀN TỐ, và anchor `%xx` được giải mã). Tiêu đề thụt lề bao nhiêu cũng được. Link không nằm dưới con trỏ mà dòng chỉ có 1 link thì vẫn nhảy.  Nhảy xong TỰ VỀ NORMAL (double-click không để lại Visual mode). Lệnh: `:MdLink`.  (`:MdSyn` = soi nhóm syntax/màu dưới con trỏ) (FOLD của .md xem mục ▶ FOLDING)')
     call add(l:L, '  • `noautoread` — KHÔNG tự nạp lại file khi file đổi trên đĩa (NFS lệch giờ làm Vim tưởng file đổi liên tục -> tự reload, MẤT dòng chưa ghi, con trỏ nhảy).  Muốn nạp lại: `:e` (hoặc `:e!`). `FileChangedShell` chặn nạp lại nếu buffer còn thay đổi chưa ghi.')
     call add(l:L, '  • SWAP FILE: vẫn bật (lưới an toàn cho auto-save), nhưng dồn về `~/.vim/swp/` — không rải *.swp trong cây source')
