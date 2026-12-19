@@ -679,6 +679,11 @@ command! -bar HaozIndentActiveRefresh call s:ActiveSchedule()
 " (v7.337) Xoá active overlay NGAY (đồng bộ) trước khi con trỏ di chuyển
 " dọc/click chuột để không đáp vào ô space hide 0-width của dòng đích.
 function! HaozIndentActiveClearNow() abort
+    " (v7.353) Tắt mặc định (g:indentLine_highlight_active = 0) -> không làm gì,
+    " khỏi gọi ActiveClear mỗi lần bấm j/k/mũi tên qua HaozBeforeMove.
+    if !get(g:, 'indentLine_highlight_active', 0)
+        return
+    endif
     call s:ActiveClear()
 endfunction
 command! -bar HaozIndentActiveClearNow call s:ActiveClear()
