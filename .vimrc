@@ -1,6 +1,6 @@
 " ╔══════════════════════════════════════════════════════════════════════════╗
 " ║  Author   : haozxje                                                      ║
-" ║  Version  : 7.353                                                        ║
+" ║  Version  : 7.355                                                        ║
 " ║  Modified : 2026-12-19                                                   ║
 " ║  Desc     : Personal GVIM configuration — themes, keymaps, WinList       ║
 " ║             (always-on) + on-demand NERDTree, statusline with            ║
@@ -1882,25 +1882,54 @@ function! s:ResolvePath(raw) abort
     endif
     for l:c in l:cand
         if filereadable(l:c) || isdirectory(l:c)
-            return simplify(l:c)
+            " (v7.355) chuẩn hoá đường dẫn thật (symlink/..//dấu thừa) để so
+            " khớp buffer chắc chắn — thiếu bước này gf tưởng file chưa mở mà
+            " mở thêm tab/buffer trùng cho cùng một file.
+            return s:NormPath(l:c)
         endif
     endfor
     return ''
 endfunction
 
 function! s:BufNrForPath(path) abort
+    " (v7.355) so bằng đường dẫn ĐÃ CHUẨN HOÁ (resolve symlink + simplify +
+    " bỏ `/` cuối) chứ không so chuỗi thô: buffer mở bằng tên tương đối/symlink
+    " vẫn được nhận ra là CÙNG file → gf nhảy tới tab đó thay vì mở tab/buffer
+    " trùng (nguyên nhân WinList hiện 2 dòng `[1] …` `[2] …` cho 1 file).
+    let l:want = s:NormPath(a:path)
+    if l:want ==# ''
+        return -1
+    endif
+    let l:fallback = -1
     for l:b in getbufinfo()
-        if !empty(l:b.name)
-            \ && simplify(fnamemodify(l:b.name, ':p')) ==# a:path
-            return l:b.bufnr
+        if empty(l:b.name)
+            continue
+        endif
+        let l:n = s:NormPath(l:b.name)
+        if l:n ==# l:want || (has('win32') && l:n ==? l:want)
+            if l:b.loaded
+                return l:b.bufnr
+            endif
+            if l:fallback == -1
+                let l:fallback = l:b.bufnr
+            endif
         endif
     endfor
-    return -1
+    return l:fallback
 endfunction
 
 " Nhảy tới cửa sổ đang hiện buffer `a:buf` (tab nào cũng được). 1 = đã nhảy
 function! s:JumpToBuf(buf) abort
+    " (v7.355) ưu tiên TAB HIỆN TẠI trước (file đang mở ngay trong tab này ở
+    " split khác thì nhảy tại chỗ) rồi mới quét các tab còn lại.
+    let l:cur = tabpagenr()
+    let l:tabs = [l:cur]
     for l:t in range(1, tabpagenr('$'))
+        if l:t != l:cur
+            call add(l:tabs, l:t)
+        endif
+    endfor
+    for l:t in l:tabs
         let l:wins = tabpagebuflist(l:t)
         let l:i = index(l:wins, a:buf)
         if l:i < 0
@@ -3212,6 +3241,45 @@ function! WinListShortPath(fullpath) abort
     return l:res
 endfunction
 
+" ── CHUẨN HOÁ ĐƯỜNG DẪN (v7.355) ────────────────────────────────────────────
+" So sánh "cùng một file" giữa các nơi (gf: s:ResolvePath/s:BufNrForPath; WinList
+" gom nhóm + bỏ entry trùng) phải chịu được: đường dẫn tương đối, `..`,
+" symlink, dấu `/` thừa cuối. `resolve()` (Vim 8.0 đã có) đổi symlink về
+" đường thật; kết quả CACHE theo chuỗi gốc vì gọi resolve() mỗi lần vẽ panel
+" trên NFS rất đắt.
+let s:normpath_cache = {}
+
+function! s:NormPath(path) abort
+    if a:path ==# ''
+        return ''
+    endif
+    let l:p = expand(a:path)
+    let l:p = simplify(fnamemodify(l:p, ':p'))
+    if exists('*resolve')
+        let l:r = resolve(l:p)
+        if l:r !=# ''
+            let l:p = l:r
+        endif
+    endif
+    return substitute(l:p, '/\+$', '', '')
+endfunction
+
+function! s:NormPathCached(path) abort
+    if a:path ==# ''
+        return ''
+    endif
+    let l:hit = get(s:normpath_cache, a:path, v:null)
+    if l:hit isnot v:null
+        return l:hit
+    endif
+    let l:res = s:NormPath(a:path)
+    if len(s:normpath_cache) > 800
+        let s:normpath_cache = {}
+    endif
+    let s:normpath_cache[a:path] = l:res
+    return l:res
+endfunction
+
 function! s:WinListTextWidth() abort
     let l:wnr = bufwinnr(WinListBufName())
     if l:wnr == -1
@@ -3247,6 +3315,7 @@ function! WinListBuildAllTabLines(...) abort
     let l:grp_order = []
     let l:grp_lines = {}
     let l:grp_disp  = {}
+    let l:seen_file = {}
 
     for l:t in range(1, tabpagenr('$'))
         for l:bn in tabpagebuflist(l:t)
@@ -3280,7 +3349,26 @@ function! WinListBuildAllTabLines(...) abort
 
             let l:abspath = fnamemodify(l:fullpath, ':p')
             let l:dirpath = fnamemodify(l:abspath, ':h')
-            let l:key = l:dirpath
+            " (v7.355) gom nhóm + nhận diện TRÙNG theo đường dẫn THẬT đã chuẩn
+            " hoá (resolve symlink + simplify): cùng một file mở bằng 2 kiểu tên
+            " (tương đối/tuyệt đối/symlink/..) rơi chung 1 nhóm và chỉ hiện MỘT
+            " entry — hết cảnh WinList liệt kê 1 file 2 dòng `[1] …` `[2] …`.
+            let l:key  = s:NormPathCached(l:dirpath)
+            let l:fkey = s:NormPathCached(l:fullpath)
+            if has_key(l:seen_file, l:fkey)
+                let l:rec = l:seen_file[l:fkey]
+                " bản trùng đang ACTIVE thì thay entry cũ bằng bản active
+                if l:is_active && !l:rec.active
+                    let l:entry = l:prefix . l:tag . l:fname . l:mod
+                    let l:pad = l:textw - 1 - strwidth(l:entry)
+                    if l:pad > 0
+                        let l:entry .= repeat(' ', l:pad)
+                    endif
+                    let l:grp_lines[l:rec.key][l:rec.idx] = l:entry
+                    let l:seen_file[l:fkey].active = 1
+                endif
+                continue
+            endif
             if get(g:, 'winlist_full_path', 0)
                 let l:disp = fnamemodify(l:dirpath, ':~')
             else
@@ -3298,6 +3386,8 @@ function! WinListBuildAllTabLines(...) abort
                     let l:entry .= repeat(' ', l:pad)
                 endif
             endif
+            let l:seen_file[l:fkey] = {'active': l:is_active ? 1 : 0,
+                \ 'key': l:key, 'idx': len(l:grp_lines[l:key])}
             call add(l:grp_lines[l:key], l:entry)
         endfor
     endfor
@@ -3334,8 +3424,9 @@ function! s:WinListTotalFiles() abort
                 continue
             endif
             let l:name = bufname(l:bn)
+            " (v7.355) đếm theo đường dẫn THẬT đã chuẩn hoá (resolve symlink)
             let l:key  = l:name ==# '' ? 'buf:' . l:bn
-                           \ : fnamemodify(l:name, ':p')
+                           \ : s:NormPathCached(l:name)
             let l:seen[l:key] = 1
         endfor
     endfor
@@ -6616,6 +6707,7 @@ function! s:VimrcManualContent() abort
     call add(l:L, '  • (v7.351) POPUP TẠO CHỊU LỖI (bạn haozxje + ảnh 4: v7.350 hiện 2 Ô XANH ĐẶC ở L21/L23 = fallback bar chạy vì popup_create cũ ném lỗi/không tồn tại trên Vim máy VM): thêm `s:PopupTryCreate(text,row,col)` thử lần lượt dict đầy đủ -> bỏ các key mới (`scrollbar`, rồi `drag`/`resize`, rồi chỉ padding/border) -> `{}` cho tới khi popup_create trả id > 0. Mục đích: Vim 8.1/8.2 bản cũ không nhận vài option -> trước đây try/catch nuốt lỗi -> toàn bộ popup fail -> rơi xuống fallback ô đặc. Nếu vẫn ra ô đặc thì Vim VM không có popupwin (vd Vim 8.0) — cần `:echo v:version has(''popupwin'') exists(''*popup_create'') exists(''*prop_add'')` để biết.')
     call add(l:L, '  • (v7.352) ĐỔI MẶC ĐỊNH VẠCH INDENT VỀ NÉT LIỀN MẢNH (bạn haozxje yêu cầu 2026-12-19: "đổi cho tao mặc định liền mảnh"): `g:indentLine_char = ''│''` (U+2502 light vertical, màu xám #363636) thay `''┆''` 3 nét đứt — mọi cấp là nét liền mảnh; cấp hiện tại vẫn highlight xanh (#2f5d87) qua popup `│` nếu Vim có popupwin, không thì fallback ô xanh đặc IndentLineActiveBar.')
     call add(l:L, '  • (v7.353) TẮT HIGHLIGHT VẠCH INDENT CẤP HIỆN TẠI (bạn haozxje yêu cầu 2026-12-19: "tắt tính năng highlight current active indent line … nó làm lag gvim"): `g:indentLine_highlight_active` mặc định **0** — KHÔNG còn popup/ô xanh/active bar, KHÔNG quét block, KHÔNG hẹn timer mỗi lần di chuyển con trỏ. Vạch nền `│` xám #363636 vẫn giữ nguyên. Plugin `indentLine.vim` thêm guard cùng cờ ở `HaozIndentActiveClearNow()` (đường `HaozBeforeMove` gọi mỗi lần bấm `j`/`k`/mũi tên) và các autocmd active tự thoát ngay ở dòng đầu. Bật lại tạm trong phiên: `:let g:indentLine_highlight_active = 1` (hoặc sửa số 0 -> 1 trong `.vimrc`).')
+    call add(l:L, '  • (v7.355) FIX gf MỞ TRÙNG FILE -> WINLIST LIỆT KÊ 1 FILE 2 DÒNG (bạn haozxje + ảnh: sau khi gf, WinList hiện `[1] jtag_force_password_323609948.log` VÀ `[2] jtag_force_password_323609948.log` — cùng tên, cùng heading đường dẫn, 2 số tab khác nhau): do gf so khớp file ĐANG MỞ bằng chuỗi thô (`simplify(fnamemodify(name, ":p"))`) nên buffer mở bằng tên tương đối/symlink/.. không được nhận ra -> `:tabedit` mở thêm tab/buffer trùng cho cùng file. Vá: thêm `s:NormPath()` + `s:NormPathCached()` (expand + `fnamemodify(":p")` + `simplify` + `resolve()` symlink + bỏ `/` cuối, cache) dùng ở `s:ResolvePath()`, `s:BufNrForPath()` (khớp đường dẫn thật, ưu tiên buffer loaded), `WinListBuildAllTabLines()` (gom nhóm + nhận diện trùng theo dir/file đã chuẩn hoá: cùng file chỉ hiện MỘT entry, bản trùng đang ACTIVE thì thay chỗ bản cũ), `s:WinListTotalFiles()`; `s:JumpToBuf()` ưu tiên TAB HIỆN TẠI trước rồi mới quét các tab khác. (Bản v7.354 thử đoán sai thành layout ngang nên đã GỠ HẲN — WinList rộng là do bạn tự kéo vạch chia, không phải lỗi.)')
     call add(l:L, '  • THEO LINK NỘI BỘ: đặt con trỏ lên `[text](#anchor)` (bảng Contents) rồi `<C-]>` hoặc DOUBLE-CLICK -> nhảy tới tiêu đề có slug khớp (GitHub-style, giữ dấu tiếng Việt; không khớp chính xác thì so lần 2 sau khi bỏ dấu cả hai phía; vẫn không khớp thì so TIỀN TỐ, và anchor `%xx` được giải mã). Tiêu đề thụt lề bao nhiêu cũng được. Link không nằm dưới con trỏ mà dòng chỉ có 1 link thì vẫn nhảy.  Nhảy xong TỰ VỀ NORMAL (double-click không để lại Visual mode). Lệnh: `:MdLink`.  (`:MdSyn` = soi nhóm syntax/màu dưới con trỏ) (FOLD của .md xem mục ▶ FOLDING)')
     call add(l:L, '  • `noautoread` — KHÔNG tự nạp lại file khi file đổi trên đĩa (NFS lệch giờ làm Vim tưởng file đổi liên tục -> tự reload, MẤT dòng chưa ghi, con trỏ nhảy).  Muốn nạp lại: `:e` (hoặc `:e!`). `FileChangedShell` chặn nạp lại nếu buffer còn thay đổi chưa ghi.')
     call add(l:L, '  • SWAP FILE: vẫn bật (lưới an toàn cho auto-save), nhưng dồn về `~/.vim/swp/` — không rải *.swp trong cây source')
