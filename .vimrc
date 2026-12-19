@@ -1,7 +1,7 @@
 " ╔══════════════════════════════════════════════════════════════════════════╗
 " ║  Author   : haozxje                                                      ║
-" ║  Version  : 7.317                                                        ║
-" ║  Modified : 2026-12-16                                                   ║
+" ║  Version  : 7.344                                                        ║
+" ║  Modified : 2026-12-17                                                   ║
 " ║  Desc     : Personal GVIM configuration — themes, keymaps, WinList       ║
 " ║             (always-on) + on-demand NERDTree, statusline with            ║
 " ║             [CL:TL], panel-aware tab label & window title, diff,         ║
@@ -125,42 +125,93 @@ let g:haoz_indent_tab_ratio = get(g:, 'haoz_indent_tab_ratio', 2)
 "    mới 1–2 dòng thụt) thì lấy bề rộng thụt NHỎ NHẤT đang thấy -> file thụt 2
 "    space vẫn ra 2. (Trước đây file có < 4 dòng thụt bị BỎ QUA hoàn toàn nên
 "    buffer giữ tabstop = 4 trong khi statusline vẫn báo [2sp] -> lệch nhau.)
+function! s:BestRemPct(rem, u, spaces) abort
+    if a:spaces <= 0 || !has_key(a:rem, a:u)
+        return 0
+    endif
+    let l:best = 0
+    for l:c in values(a:rem[a:u])
+        if l:c > l:best
+            let l:best = l:c
+        endif
+    endfor
+    return l:best * 100 / a:spaces
+endfunction
+
 function! s:DetectIndentInfo() abort
     let l:nlines = line('$')
-    let l:cap    = get(g:, 'haoz_autoindent_maxlines', 5000)
-    let l:stride = l:nlines > l:cap ? (l:nlines / l:cap + 1) : 1
+    let l:cap    = get(g:, 'haoz_autoindent_maxlines', 1000)
+
+    " (v7.333) LẤY MẪU THEO KHỐI LIỀN NHAU thay vì nhảy stride từng dòng:
+    " trước đây file > cap dùng range(1,nlines,stride) rồi BỎ delta (stride>1)
+    " và chỉ lấy GCD các dòng mẫu — file code 2 space mà mẫu rơi toàn dòng thụt
+    " bội 4 (hoặc cấu trúc chẵn/lẻ) -> GCD=4 -> statusline [4sp], vạch vẽ lưới
+    " 4 và active lệch cả loạt (ảnh 49). Nay chia ngân sách cap thành 5 khối
+    " liền nhau rải đều đầu/giữa/cuối file; trong mỗi khối các dòng vẫn LIỀN
+    " NHAU nên delta +2 tăng thụt vẫn đếm được, prev reset ở đầu mỗi khối.
+    let l:chunks = []
+    if l:nlines <= l:cap
+        call add(l:chunks, [1, l:nlines])
+    else
+        let l:nch  = 5
+        let l:clen = l:cap / l:nch
+        if l:clen < 1
+            let l:clen = 1
+        endif
+        for l:k in range(l:nch)
+            let l:st = 1 + l:k * (l:nlines - l:clen) / (l:nch - 1)
+            call add(l:chunks, [l:st, min([l:nlines, l:st + l:clen - 1])])
+        endfor
+    endif
 
     let l:tabs   = 0
     let l:spaces = 0
     let l:diff   = {}
+    let l:div    = {}
+    let l:rem    = {}
     let l:minsp  = 0
     let l:gcd    = 0
-    let l:prev   = -1
 
-    for l:lnum in range(1, l:nlines, l:stride)
-        let l:lead = matchstr(getline(l:lnum), '^\s\+')
-        if l:lead ==# ''
-            continue
-        endif
-        if strpart(l:lead, 0, 1) ==# "\t"
-            let l:tabs += 1
-            let l:prev  = -1
-            continue
-        endif
-        let l:spaces += 1
-        let l:w = strlen(l:lead)
-        if l:minsp == 0 || l:w < l:minsp
-            let l:minsp = l:w
-        endif
-        let l:gcd = s:Gcd(l:gcd, l:w)
-        " delta chỉ có nghĩa khi 2 dòng LIỀN NHAU (stride > 1 thì bỏ)
-        if l:stride == 1 && l:prev >= 0 && l:w > l:prev
-            let l:d = l:w - l:prev
-            if l:d >= 2 && l:d <= 8
-                let l:diff[l:d] = get(l:diff, l:d, 0) + 1
+    for l:ch in l:chunks
+        let l:prev = -1
+        for l:lnum in range(l:ch[0], l:ch[1])
+            let l:lead = matchstr(getline(l:lnum), '^\s\+')
+            if l:lead ==# ''
+                continue
             endif
-        endif
-        let l:prev = l:w
+            if strpart(l:lead, 0, 1) ==# "\t"
+                let l:tabs += 1
+                let l:prev  = -1
+                continue
+            endif
+            let l:spaces += 1
+            let l:w = strlen(l:lead)
+            if l:minsp == 0 || l:w < l:minsp
+                let l:minsp = l:w
+            endif
+            let l:gcd = s:Gcd(l:gcd, l:w)
+            " (v7.329) đếm số dòng thụt chia hết cho từng bề rộng ứng viên
+            " (v7.332) + đếm phân bố phần dư w % u để chấp nhận block bị offset
+            " (vd. sw=4 nhưng các dòng thụt 3,7,11 -> dư 3 mỗi dòng).
+            for l:du in [2, 3, 4, 5, 6, 7, 8]
+                if l:w % l:du == 0
+                    let l:div[l:du] = get(l:div, l:du, 0) + 1
+                endif
+                if !has_key(l:rem, l:du)
+                    let l:rem[l:du] = {}
+                endif
+                let l:dr = l:w % l:du
+                let l:rem[l:du][l:dr] = get(l:rem[l:du], l:dr, 0) + 1
+            endfor
+            " delta chỉ có nghĩa khi 2 dòng LIỀN NHAU (trong cùng khối)
+            if l:prev >= 0 && l:w > l:prev
+                let l:d = l:w - l:prev
+                if l:d >= 2 && l:d <= 8
+                    let l:diff[l:d] = get(l:diff, l:d, 0) + 1
+                endif
+            endif
+            let l:prev = l:w
+        endfor
     endfor
 
     let l:total = l:tabs + l:spaces
@@ -196,7 +247,43 @@ function! s:DetectIndentInfo() abort
         " thụt lại là dòng nối dài (6 space) thì min-indent đoán ra 6.
         let l:unit = l:gcd
         if l:unit < 2 || l:unit > 8
-            let l:unit = &shiftwidth > 0 ? &shiftwidth : 4
+            " (v7.329/v7.332) GCD hỏng (vd. có dòng nối dài lẻ / block có offset
+            " dư) -> chọn bề rộng u có một lớp phần dư w%u phủ >=90% số dòng thụt
+            " (ưu tiên u lớn khi hoà). Ví dụ widths 3,5,7 -> u=2 dư 1 phủ 100%.
+            let l:bu = 0
+            let l:bc = -1
+            for l:u2 in [2, 3, 4, 5, 6, 7, 8]
+                let l:p2 = s:BestRemPct(l:rem, l:u2, l:spaces)
+                if l:p2 > l:bc || (l:p2 == l:bc && l:u2 > l:bu)
+                    let l:bc = l:p2
+                    let l:bu = l:u2
+                endif
+            endfor
+            if l:spaces > 0 && l:bc >= 90
+                let l:unit = l:bu
+            else
+                let l:unit = &shiftwidth > 0 ? &shiftwidth : 4
+            endif
+        endif
+    elseif l:spaces >= 5
+        " (v7.329/v7.332) Nếu bề rộng chọn theo delta KHÔNG giải thích được phần
+        " lớn dòng thụt kể cả khi cho phép offset dư (fit = lớp w%u lớn nhất)
+        " thì chuyển sang bề rộng phủ >=90% (ưu tiên số lớn khi hoà).
+        let l:fit = s:BestRemPct(l:rem, l:unit, l:spaces)
+        if l:fit < 60
+            let l:bu = 0
+            let l:bc = -1
+            for l:u2 in [2, 3, 4, 5, 6, 7, 8]
+                let l:p2 = s:BestRemPct(l:rem, l:u2, l:spaces)
+                if l:p2 > l:bc || (l:p2 == l:bc && l:u2 > l:bu)
+                    let l:bc = l:p2
+                    let l:bu = l:u2
+                endif
+            endfor
+            let l:fit2 = l:bc
+            if l:fit2 >= 90 && l:fit2 > l:fit + 20
+                let l:unit = l:bu
+            endif
         endif
     endif
     return {'kind': 'sp', 'unit': l:unit, 'mixed': l:mixed,
@@ -341,8 +428,11 @@ function! s:HaozAutoIndent() abort
     if !get(g:, 'haoz_autoindent', 1) || get(b:, 'haoz_indent_done', 0)
         return
     endif
-    let b:haoz_indent_done = 1
-    if &buftype !=# '' || bufname('%') ==# ''
+    " (v7.322) chỉ đánh dấu done SAU khi thật sự áp được indent; file mới/ngắn
+    " (<2 dòng) hoặc buffer chưa có tên sẽ được thử lại khi có nội dung
+    " (BufReadPost/TextChanged/InsertLeave/BufWritePost) — tránh trường hợp
+    " statusline dò ra [2sp] nhưng shiftwidth/softtabstop vẫn 4.
+    if &buftype !=# ''
         return
     endif
     if &filetype ==# 'md' || &filetype ==# 'markdown'
@@ -351,6 +441,11 @@ function! s:HaozAutoIndent() abort
     if line('$') < 2
         return
     endif
+    let b:haoz_indent_done = 1
+    " (v7.326) hẹn 1 nhịp kiểm tra lại sau khi MỌI ftplugin/plugin FileType
+    " khác chạy xong (sleuth, verilog_systemverilog...) — tránh chúng đè
+    " shiftwidth=4 sau autoindent làm statusline [2sp] nhưng vạch vẽ 4.
+    call timer_start(0, {-> s:HaozIndentGuard()})
 
     " (1) .EDITORCONFIG trước tiên — đúng thứ tự ưu tiên của VS Code: setting
     "     của project thắng mọi suy đoán từ nội dung file.
@@ -425,6 +520,33 @@ function! s:HaozAutoIndent() abort
     let b:haoz_indent_tabs  = l:info.kind ==# 'tb' ? 1 : 0
 endfunction
 
+function! s:HaozIndentGuard() abort
+    " (v7.326) Chạy 1 nhịp sau FileType để khôi phục indent đã dò nếu ftplugin
+    " khác (sleuth/verilog...) ghi đè shiftwidth/tabstop/expandtab. Sau đó refresh
+    " indentLine theo bề rộng mới.
+    if !get(b:, 'haoz_indent_done', 0) || !exists('b:haoz_indent_unit')
+        return
+    endif
+    let l:u    = b:haoz_indent_unit
+    let l:tb   = get(b:, 'haoz_indent_tabs', 0)
+    let l:exp  = l:tb ? 0 : 1
+    let l:sts  = l:tb ? 0 : l:u
+    if &l:expandtab != l:exp || &l:shiftwidth != l:u
+        \ || &l:tabstop != l:u || &l:softtabstop != l:sts
+        if l:exp
+            setlocal expandtab
+        else
+            setlocal noexpandtab
+        endif
+        let &l:softtabstop = l:sts
+        let &l:tabstop     = l:u
+        let &l:shiftwidth  = l:u
+    endif
+    if exists(':IndentLinesReset') == 2
+        call timer_start(0, {-> s:HaozIndentLineRefresh()})
+    endif
+endfunction
+
 " Chẩn đoán: `:HaozIndent` -> đếm dòng thụt TAB / space, quyết định của bộ dò,
 " và các option buffer đang dùng. Dùng khi thấy statusline báo `[2tb]` cho file
 " mà mắt thường thấy toàn space.
@@ -458,6 +580,13 @@ command! HaozIndent call HaozIndentInfo()
 augroup haoz_autoindent
     autocmd!
     autocmd FileType * call s:HaozAutoIndent()
+    " (v7.322) retry cho buffer chưa đủ điều kiện lúc FileType (file mới 1 dòng,
+    " unnamed scratch được paste code, ...)
+    autocmd BufReadPost,BufWinEnter,BufWritePost,InsertLeave,TextChanged *
+        \ if !get(b:, 'haoz_indent_done', 0) && get(g:, 'haoz_autoindent', 1)
+        \ && &buftype ==# '' && line('$') >= 2
+        \ && &filetype !=# 'md' && &filetype !=# 'markdown'
+        \ | call s:HaozAutoIndent() | endif
 augroup END
 
 function! s:HaozIndentLineRefresh() abort
@@ -484,6 +613,11 @@ augroup END
 
 function! s:HaozCheckTimeSafe() abort
     if !get(g:, 'haoz_checktime_safe', 1)
+        return
+    endif
+    " (v7.344) KHÔNG reload khi đang gõ Insert/Replace — CursorHoldI bắn giữa
+    " phiên gõ mà checktime reload sẽ phá syntax/indent line.
+    if mode() =~# '^[iR]'
         return
     endif
     if &buftype !=# ''
@@ -532,6 +666,11 @@ set cursorline
 " Vẫn có thể gọi tay: `:call HaozToggleCursorColumn()` / `:set cursorcolumn!`.
 function! HaozToggleCursorColumn() abort
     set cursorcolumn!
+    " (v7.330) cập nhật lại active indent guide ngay: khi cursorcolumn ON,
+    " dòng con trỏ không được đặt active textprop (tránh vệt dọc lệch 1 ô).
+    if exists('*HaozIndentActiveRefresh')
+        call timer_start(0, {-> HaozIndentActiveRefresh()})
+    endif
     echo 'cursorcolumn: ' . (&cursorcolumn ? 'ON' : 'OFF')
 endfunction
 nnoremap <silent> <F4> :call HaozToggleCursorColumn()<CR>
@@ -680,6 +819,27 @@ function! GuiTabLabel() abort
     endif
     let s:tablabel_cache[v:lnum] = s:BuildTabLabel(v:lnum)
     return s:tablabel_cache[v:lnum]
+endfunction
+
+" (v7.319) TABLINE VẼ BẰNG VIM (giống Vim 8/terminal) để highlight tab hiện
+" tại rõ ràng bằng TabLineSel — GVim 9.1 GTK tab pages tự vẽ nền nên bỏ qua
+" guibg của TabLineSel. Trong has('gui_running') ta set `guioptions-=e` để dùng
+" non-GUI tabline + option 'tabline' gọi hàm này; nhãn tab vẫn dùng chung
+" s:BuildTabLabel() (tên file + [M] + [RO] giống GuiTabLabel cũ).
+function! HaozTabLine() abort
+    let l:out = ''
+    for l:t in range(1, tabpagenr('$'))
+        if l:t == tabpagenr()
+            let l:out .= '%#TabLineSel#'
+        else
+            let l:out .= '%#TabLine#'
+        endif
+        let l:out .= '%' . l:t . 'T '
+        let l:label = substitute(s:BuildTabLabel(l:t), '%', '%%', 'g')
+        let l:out .= l:label . ' '
+    endfor
+    let l:out .= '%#TabLineFill#%T'
+    return l:out
 endfunction
 
 augroup haoz_tablabel
@@ -903,7 +1063,17 @@ highlight CursorColumn guibg=#001933 ctermbg=236 gui=NONE cterm=NONE term=NONE
 highlight CursorLineNr guifg=#00ffff guibg=#001933
 highlight Cursor       guibg=#00ffff
 
-highlight Visual       guibg=#003366
+" (v7.327) GIỮ MÀU SYNTAX KHI BÔI ĐEN: Visual KHÔNG được set fg (mặc định
+" runtime GUI để guifg=LightGrey -> đè hết màu syntax thành 1 màu xám nhạt).
+" guifg=NONE/ctermfg=NONE = trong suốt, chỉ đổi nền #003366 còn chữ giữ màu syntax;
+" gui/cterm/term=NONE bỏ reverse mặc định.
+highlight Visual       guifg=NONE ctermfg=NONE guibg=#003366 ctermbg=238
+    \ gui=NONE cterm=NONE term=NONE
+" (v7.328) VisualNOS = Visual nhưng khi cửa sổ mất focus/không sở hữu selection
+" (chuyển qua GVim khác rồi quay lại): mặc định runtime chỉ bold+underline,
+" không nền -> trông như "mất nền, gạch chân". Đặt giống hệt Visual.
+highlight VisualNOS    guifg=NONE ctermfg=NONE guibg=#003366 ctermbg=238
+    \ gui=NONE cterm=NONE term=NONE
 
 highlight Folded     ctermfg=White ctermbg=DarkBlue guifg=#ffffff guibg=#003366
 highlight Search     guibg=#003366 guifg=NONE gui=NONE ctermbg=DarkBlue ctermfg=NONE
@@ -925,9 +1095,11 @@ highlight Search     guibg=#003366 guifg=NONE gui=NONE ctermbg=DarkBlue ctermfg=
 highlight VertSplit  guifg=#2f5d87 guibg=#001933
     \ ctermfg=24 ctermbg=17 gui=NONE cterm=NONE term=NONE
 highlight SpecialKey ctermbg=17    guibg=#001933    guifg=#00ffff
-highlight TabLineSel ctermfg=159   ctermbg=0 guifg=#afffff guibg=#000000 cterm=NONE gui=NONE
-highlight TabLine     ctermfg=245  ctermbg=0 guifg=#888888 guibg=#000000 cterm=NONE gui=NONE
-highlight TabLineFill ctermfg=0   ctermbg=0 guifg=#000000 guibg=#000000 cterm=NONE gui=NONE
+" (v7.319) Tab hiện tại nền NAVY #001933 + chữ trắng đậm (giống nền
+" statusline/cursorline) để nổi bật hơn hẳn tab thường màu xám trên nền đen.
+highlight TabLineSel ctermfg=231  ctermbg=17 guifg=#ffffff guibg=#001933 gui=bold cterm=bold
+highlight TabLine     ctermfg=245 ctermbg=0  guifg=#888888 guibg=#000000 cterm=NONE gui=NONE
+highlight TabLineFill ctermfg=0   ctermbg=0  guifg=#000000 guibg=#000000 cterm=NONE gui=NONE
 
 " `:colorscheme` (kể cả nạp lại `haoz`) sẽ đặt lại `VertSplit` (colors/haoz.vim
 " ghi `guifg=#2c323c`, rồi `s:hi("VertSplit", s:blue, ...)`) -> khai báo lại
@@ -938,6 +1110,12 @@ augroup HaozVertSplit
     autocmd!
     autocmd ColorScheme * highlight VertSplit guifg=#2f5d87 guibg=#001933
         \ ctermfg=24 ctermbg=17 gui=NONE cterm=NONE term=NONE
+    " (v7.327) colorscheme (hi clear + bg dark) đặt lại Visual guifg=LightGrey;
+    " khai báo lại ngay sau ColorScheme để khi bôi đen vẫn giữ màu syntax.
+    autocmd ColorScheme * highlight Visual guifg=NONE ctermfg=NONE
+        \ guibg=#003366 ctermbg=238 gui=NONE cterm=NONE term=NONE
+    autocmd ColorScheme * highlight VisualNOS guifg=NONE ctermfg=NONE
+        \ guibg=#003366 ctermbg=238 gui=NONE cterm=NONE term=NONE
 augroup END
 
 let g:netrw_liststyle    = 1
@@ -1418,9 +1596,25 @@ function! s:AutoSaveWritable(...) abort
         \ && bufname(l:nr) !=# ''
 endfunction
 
+function! s:AutoSaveStamp(nr) abort
+    " (v7.344) Ghi xong phải cập nhật `b:haoz_ftime`: khi `:write` chạy BÊN TRONG
+    " autocmd (InsertLeave/CursorHold...) Vim CHẶN BufWritePost (không `nested`),
+    " nên `b:haoz_ftime` cũ -> `s:HaozCheckTimeSafe()` tưởng file đổi trên đĩa và
+    " `checktime` RELOAD liên tục sau mỗi lần gõ/phím Esc (ảnh 60/61).
+    let l:name = bufname(a:nr)
+    if l:name ==# ''
+        return
+    endif
+    let l:ft = getftime(fnamemodify(l:name, ':p'))
+    if l:ft > 0
+        call setbufvar(a:nr, 'haoz_ftime', l:ft)
+    endif
+endfunction
+
 function! s:AutoSaveWrite(nr) abort
     if a:nr == bufnr('%')
         silent! write
+        call s:AutoSaveStamp(a:nr)
         silent! call s:TabLabelDirty()
         return
     endif
@@ -1432,6 +1626,7 @@ function! s:AutoSaveWrite(nr) abort
         if l:w != -1
             execute 'noautocmd ' . l:w . 'wincmd w'
             silent! write
+            call s:AutoSaveStamp(a:nr)
             silent! call s:TabLabelDirty()
             return
         endif
@@ -1445,6 +1640,7 @@ function! s:AutoSaveWrite(nr) abort
             if l:w != -1
                 execute 'noautocmd ' . l:w . 'wincmd w'
                 silent! write
+                call s:AutoSaveStamp(a:nr)
                 silent! call s:TabLabelDirty()
                 break
             endif
@@ -1570,7 +1766,45 @@ endfunction
 nnoremap <silent> <F12> :call CopyFullPath()<CR>
 inoremap <silent> <F12> <C-o>:call CopyFullPath()<CR>
 
+" (v7.337) TRƯỚC KHI DI CHUYỂN DỌC / CLICK CHUỘT: xoá active indent overlay
+" đồng bộ để con trỏ không đáp vào ô space bị hide 0-width của dòng đích
+" (hết lệch phải/trái 1 ô khi lên/xuống, ảnh 52/53; active tự hiện lại sau
+" debounce khi con trỏ dừng).
+function! HaozBeforeMove(key) abort
+    if exists('*HaozIndentActiveClearNow')
+        call HaozIndentActiveClearNow()
+    endif
+    return a:key
+endfunction
+nnoremap <silent> <expr> j HaozBeforeMove('j')
+nnoremap <silent> <expr> k HaozBeforeMove('k')
+nnoremap <silent> <expr> G HaozBeforeMove('G')
+nnoremap <silent> <expr> <Down> HaozBeforeMove("\<Down>")
+nnoremap <silent> <expr> <Up> HaozBeforeMove("\<Up>")
+nnoremap <silent> <expr> <PageDown> HaozBeforeMove("\<PageDown>")
+nnoremap <silent> <expr> <PageUp> HaozBeforeMove("\<PageUp>")
+nnoremap <silent> <expr> <C-e> HaozBeforeMove("\<C-e>")
+nnoremap <silent> <expr> <C-y> HaozBeforeMove("\<C-y>")
+inoremap <silent> <expr> <Up> HaozBeforeMove("\<Up>")
+inoremap <silent> <expr> <Down> HaozBeforeMove("\<Down>")
+inoremap <silent> <expr> <PageUp> HaozBeforeMove("\<PageUp>")
+inoremap <silent> <expr> <PageDown> HaozBeforeMove("\<PageDown>")
+
+" (v7.337) BỎ tính năng Ctrl-Insert (bạn haozxje lỡ bấm nhầm, không muốn):
+" chặn hẳn phím ở Normal/Visual/Insert/Command/Terminal.
+noremap <C-Insert> <Nop>
+noremap! <C-Insert> <Nop>
+tnoremap <C-Insert> <Nop>
+
 nnoremap <C-a> ggVG
+" (v7.335) Giữ trạng thái chọn khi spam Ctrl-A / Ctrl-L:
+" - Trong Visual/Select, Ctrl-A chọn lại TOÀN BỘ dạng linewise (<Esc>ggVG vì
+"   gõ thẳng V khi đang Visual Line sẽ THOÁT Visual = toggle mất như cũ).
+" - Trong Visual/Select, Ctrl-L là <Esc>gv để giữ NGUYÊN vùng chọn + mode +
+"   con trỏ/anchor (gõ V trong Visual Line cũng thoát Visual); Ctrl-L ở
+"   Normal/Insert vẫn vào V.
+xnoremap <C-a> <Esc>ggVG
+xnoremap <C-l> <Esc>gv
 nnoremap <silent> <S-l> :nohlsearch<CR>
 nnoremap <C-l> V
 inoremap <C-l> <Esc>V
@@ -1760,39 +1994,56 @@ function! ClipPush() abort
 endfunction
 
 function! ClipPull() abort
+    " (v7.323) Lấy clipboard TƯƠI mỗi lần dán: ưu tiên công cụ hệ thống
+    " (wl-paste/xclip/xsel/powershell/pbpaste) để đồng bộ với VSCode/VDP remote;
+    " không có tool thì fallback register + của Vim. Chuẩn hoá CRLF -> LF
+    " (VSCode/Windows copy có \r) trước khi set vào register ".
     let l:tools = s:ClipTools()
-    if empty(l:tools) | return '' | endif
-    if !executable(split(l:tools[1])[0]) | return '' | endif
     let l:text = ''
-    try
-        let l:text = system(l:tools[1])
-    catch
-    endtry
-    if !v:shell_error && l:text !=# ''
+    let l:ok = 0
+    if !empty(l:tools) && executable(split(l:tools[1])[0])
+        try
+            let l:text = system(l:tools[1])
+            if !v:shell_error
+                let l:ok = 1
+            endif
+        catch
+        endtry
+    endif
+    if !l:ok && has('clipboard')
+        try
+            let l:text = getreg('+')
+            let l:ok = 1
+        catch
+        endtry
+    endif
+    if l:ok
         call setreg('"', substitute(l:text, '\r', '', 'g'))
     endif
     return ''
 endfunction
 
+" (v7.323) Ctrl-V dán qua ClipPull cho CẢ HAI trường hợp có/không +clipboard:
+"   Normal: p sau khi nạp register "
+"   Insert: <C-r><C-o> = chèn LITERAL, KHÔNG autoindent -> không bị tăng
+"           indent liên tục khi dán code nhiều dòng/backslash continuation
+"   Visual: gvp (dán đè vùng chọn)
+"   Cmdline: <C-r>"
 if has('clipboard')
     vnoremap <C-c> "+y
     nnoremap <C-c> "+yy
-    nnoremap <C-v> "+p
-    inoremap <C-v> <C-r>+
-    vnoremap <C-v> "+p
-    cnoremap <C-v> <C-r>+
     vnoremap <C-x> "+d
     nnoremap <C-x> "+dd
 else
     vnoremap <silent> <C-c> y:call ClipPush()<CR>
     nnoremap <silent> <C-c> yy:call ClipPush()<CR>
-    nnoremap <silent> <C-v> :call ClipPull()<CR>p
-    inoremap <silent> <C-v> <C-r>=ClipPull()<CR><C-r><C-o>"
-    vnoremap <silent> <C-v> :<C-u>call ClipPull()<CR>gvp
-    cnoremap <C-v> <C-r>=ClipPull()<CR><C-r>"
     vnoremap <silent> <C-x> d:call ClipPush()<CR>
     nnoremap <silent> <C-x> dd:call ClipPush()<CR>
 endif
+nnoremap <silent> <C-v> :call ClipPull()<CR>p
+inoremap <silent> <C-v> <C-r>=ClipPull()<CR><C-r><C-o>"
+vnoremap <silent> <C-v> :<C-u>call ClipPull()<CR>gvp
+cnoremap <C-v> <C-r>=ClipPull()<CR><C-r>"
 
 if !has('gui_running')
     set pastetoggle=<F2>
@@ -2182,15 +2433,17 @@ augroup markdown_fix
 augroup END
 
 let g:indentLine_color_gui = '#363636'
-" (v7.315) INDENT LINE: mặc định MỌI CẤP là nét đứt 3 gạch `┆`
-" (g:indentLine_char, không dùng char_list xoay vòng nữa). Cấp HIỆN TẠI —
-" block mà con trỏ đang đứng — được plugin indentLine.vim đổi thành nét
-" LIỀN ĐẬM `┃` (g:indentLine_active_char) qua 1 match overlay riêng,
-" tự cập nhật khi di chuyển con trỏ (debounce 30ms).
-" Cần bản `.vim/plugin/indentLine.vim` v7.315 đi kèm trong repo!
-let g:indentLine_char = '┆'
+" (v7.315→v7.322) INDENT LINE: mặc định MỌI CẤP là nét đứt 3 gạch `┆`.
+" Cấp HIỆN TẠI (block con trỏ đang đứng) cũng là `┆` đứt 3 gạch nhưng tô
+" màu xanh `#2f5d87` (g:indentLine_active_color) bằng text property overlay
+" (Vim 9.1+: che ô space bằng conceal rỗng + virtual text) — không còn popup
+" nên không chặn chuột/Ctrl-L/Visual. Cần bản `.vim/plugin/indentLine.vim`
+" v7.322 đi kèm trong repo!
+let g:indentLine_char = '│'
 let g:indentLine_highlight_active = get(g:, 'indentLine_highlight_active', 1)
-let g:indentLine_active_char = get(g:, 'indentLine_active_char', '┃')
+let g:indentLine_active_char = get(g:, 'indentLine_active_char', '│')
+" màu vạch active = màu foreground của thanh chia dọc (VertSplit #2f5d87 / cterm 24)
+let g:indentLine_active_color = get(g:, 'indentLine_active_color', ['#2f5d87', 24])
 let g:indentLine_active_delay = get(g:, 'indentLine_active_delay', 30)
 let g:indentLine_active_max_scan = get(g:, 'indentLine_active_max_scan', 300)
 
@@ -2200,13 +2453,26 @@ highlight BookmarkSign ctermbg=17 guibg=#001933 guifg=#00ffff
 let g:bookmark_sign   = '=='
 let g:bookmark_center = 1
 
-if has('gui_running')
-    set guioptions-=mT
-    " Thanh cuộn NGANG (bottom). `b` = bottom scrollbar; thanh dọc đã có sẵn
-    " (`r`/`l` tuỳ bản GVim). Thanh ngang chỉ hoạt động khi buffer `nowrap`
-    " và dòng dài hơn bề ngang cửa sổ.
+" (v7.322) GUI options áp SAU khi GUI đã khởi động (GUIEnter) — trước đây
+" đặt trong if has('gui_running') lúc source vimrc không ăn trên GVim 9.1 nên
+" menu/toolbar vẫn hiện và GUI tab pages không tắt. Ẩn menu (m) + toolbar (T),
+" tắt GUI tab pages (e) để dùng tabline Vim vẽ (HaozTabLine), bật scrollbar
+" ngang (b). F10 vẫn toggle menu/toolbar nếu đôi khi cần.
+function! HaozApplyGuiOptions() abort
+    if !exists('+guioptions')
+        return
+    endif
+    set guioptions-=m
+    set guioptions-=T
+    set guioptions-=e
     set guioptions+=b
-endif
+    set tabline=%!HaozTabLine()
+endfunction
+call HaozApplyGuiOptions()
+augroup HaozGuiOptions
+    autocmd!
+    autocmd GUIEnter,VimEnter * call HaozApplyGuiOptions()
+augroup END
 
 " ── COPY NGAY KHI BÔI ĐEN — MẶC ĐỊNH TẮT (v7.269, tắt từ v7.274) ───────────
 " (v7.274) Bạn haozxje KHÔNG muốn tính năng này: bôi đen chỉ là Select/Visual,
@@ -2421,6 +2687,24 @@ if has("autocmd")
 endif
 
 autocmd FileType * setlocal formatoptions-=c formatoptions-=r formatoptions-=o
+" (v7.342) INSERT ENTER = GIỮ NGUYÊN INDENT DÒNG TRƯỚC (không tự tăng 1 level):
+" các ftplugin/indent script (SystemVerilog/Verilog...) đặt indentexpr kiểu
+" GetVerilog... -> gõ Enter sau `begin` bị tự thụt thêm 1 cấp. Tắt indentexpr/
+" cindent/smartindent/indentkeys cho mọi buffer code (trừ md/markdown) để chỉ
+" còn `autoindent` thuần: Enter copy đúng khoảng thụt của dòng hiện tại.
+function! s:HaozSameIndentOnEnter() abort
+    if &filetype ==# 'md' || &filetype ==# 'markdown'
+        return
+    endif
+    setlocal indentexpr=
+    setlocal nocindent nosmartindent
+    setlocal indentkeys=
+endfunction
+augroup HaozSameIndentOnEnter
+    autocmd!
+    autocmd FileType * call timer_start(0, {-> s:HaozSameIndentOnEnter()})
+augroup END
+
 
 let g:winlist_min_width    = 15
 let g:winlist_max_width    = 60
@@ -3106,6 +3390,12 @@ augroup WinListHighlight
 augroup END
 
 function! WinListApplySyntax() abort
+    " (v7.344) HARD GUARD: chỉ được đụng syntax của ĐÚNG buffer WinList. Trước
+    " đây nếu cửa sổ switch hụt thì `syntax clear` + b:current_syntax='winlist'
+    " chạy lên buffer code -> MẤT SẠCH MÀU SYNTAX (ảnh 60).
+    if bufname('%') !=# WinListBufName()
+        return
+    endif
     if get(b:, 'winlist_syntax_done', 0) && exists('b:current_syntax')
         return
     endif
@@ -3150,10 +3440,75 @@ endfunction
 function! WinListApplyStatusLine() abort
     let l:wl_wnr = bufwinnr(WinListBufName())
     if l:wl_wnr == -1 | return | endif
-    let l:cur = winnr()
-    execute 'noautocmd ' . l:wl_wnr . 'wincmd w'
-    setlocal statusline=%!WinListStatusLine()
-    execute 'noautocmd ' . l:cur . 'wincmd w'
+    " (v7.340) đặt statusline THẲNG vào cửa sổ WinList bằng setwinvar, không
+    " switch cửa sổ + setlocal -> tránh rò statusline WinList sang cửa sổ code.
+    call setwinvar(l:wl_wnr, '&statusline', '%!WinListStatusLine()')
+endfunction
+
+" (v7.344) GHI PANEL KHÔNG BAO GIỜ ĐỔI CỬA SỔ HIỆN TẠI.
+" Trước đây `wincmd w` sang panel rồi `setlocal modifiable / nomodifiable` —
+" nếu cửa sổ switch hụt/rối (multi-tab, reload, timer...) thì các `setlocal`
+" rơi thẳng vào buffer CODE: bị set `nomodifiable` (E21, ảnh 61), bị
+" `WinListApplySyntax()` chạy `syntax clear` (mất màu syntax + indent line,
+" ảnh 60). Giờ ghi bằng buffer API + `win_execute()` vào đúng cửa sổ WinList,
+" kèm kiểm tra buffer đích phải tên `__WindowList__`.
+function! s:WinListWriteBuf(buf, lines) abort
+    if a:buf <= 0 || !bufexists(a:buf)
+        return
+    endif
+    if getbufvar(a:buf, 'winlist_rendered', []) ==# a:lines
+        call setbufvar(a:buf, 'winlist_hdr_tids', get(s:, 'winlist_hdr_tids', {}))
+        return
+    endif
+    if exists('*deletebufline') && exists('*setbufline')
+        call setbufvar(a:buf, '&modifiable', 1)
+        try
+            silent! call deletebufline(a:buf, 1, '$')
+            silent! call setbufline(a:buf, 1, a:lines)
+        finally
+            call setbufvar(a:buf, 'winlist_rendered', a:lines)
+            call setbufvar(a:buf, 'winlist_hdr_tids', get(s:, 'winlist_hdr_tids', {}))
+            call setbufvar(a:buf, '&modified', 0)
+            call setbufvar(a:buf, '&modifiable', 0)
+        endtry
+        return
+    endif
+    " Vim cũ không có deletebufline/setbufline: fallback có guard chặt.
+    let l:curw = winnr()
+    let l:wl_w = bufwinnr(a:buf)
+    if l:wl_w == -1
+        return
+    endif
+    execute 'noautocmd ' . l:wl_w . 'wincmd w'
+    if bufname('%') ==# WinListBufName()
+        setlocal modifiable
+        silent! %delete _
+        silent! call setline(1, a:lines)
+        let b:winlist_rendered = a:lines
+        let b:winlist_hdr_tids = get(s:, 'winlist_hdr_tids', {})
+        setlocal nomodifiable nomodified
+    endif
+    execute 'noautocmd ' . l:curw . 'wincmd w'
+endfunction
+
+function! s:WinListApplySyntaxSafe(wl_wnr) abort
+    if a:wl_wnr < 1 || a:wl_wnr > winnr('$')
+        return
+    endif
+    let l:buf = winbufnr(a:wl_wnr)
+    if l:buf <= 0 || bufname(l:buf) !=# WinListBufName()
+        return
+    endif
+    if exists('*win_execute') && exists('*win_getid')
+        call win_execute(win_getid(a:wl_wnr), 'silent! call WinListApplySyntax()')
+        return
+    endif
+    let l:curw = winnr()
+    execute 'noautocmd ' . a:wl_wnr . 'wincmd w'
+    if bufname('%') ==# WinListBufName()
+        silent! call WinListApplySyntax()
+    endif
+    execute 'noautocmd ' . l:curw . 'wincmd w'
 endfunction
 
 function! WinListRefresh() abort
@@ -3162,6 +3517,9 @@ function! WinListRefresh() abort
     if !WinListIsOpen()  | return | endif
 
     let l:wl_winnr = bufwinnr(WinListBufName())
+    if l:wl_winnr == -1 | return | endif
+    let l:wl_buf = winbufnr(l:wl_winnr)
+    if l:wl_buf <= 0 || bufname(l:wl_buf) !=# WinListBufName() | return | endif
     let l:cur_win  = winnr()
 
     if l:cur_win != l:wl_winnr
@@ -3172,19 +3530,9 @@ function! WinListRefresh() abort
 
     let l:lines = WinListBuildAllTabLines()
 
-    execute 'noautocmd ' . l:wl_winnr . 'wincmd w'
-    if get(b:, 'winlist_rendered', []) !=# l:lines
-        setlocal modifiable
-        silent! %delete _
-        silent! call setline(1, l:lines)
-        let b:winlist_rendered = l:lines
-        setlocal nomodifiable nomodified
-    endif
-    let b:winlist_hdr_tids = get(s:, 'winlist_hdr_tids', {})
-    setlocal statusline=%!WinListStatusLine()
-    silent! call WinListApplySyntax()
-
-    execute 'noautocmd ' . l:cur_win . 'wincmd w'
+    call s:WinListWriteBuf(l:wl_buf, l:lines)
+    call setwinvar(l:wl_winnr, '&statusline', '%!WinListStatusLine()')
+    call s:WinListApplySyntaxSafe(l:wl_winnr)
 endfunction
 
 " ── CẬP NHẬT NHANH TRẠNG THÁI (dấu `[+]`, `[M]`, số split, dòng active) ─────
@@ -3232,19 +3580,12 @@ function! WinListRefreshStatus() abort
 
     let l:wl_wnr = bufwinnr(WinListBufName())
     if l:wl_wnr == -1 | return | endif
+    let l:wl_buf = winbufnr(l:wl_wnr)
+    if l:wl_buf <= 0 || bufname(l:wl_buf) !=# WinListBufName() | return | endif
 
     let l:lines = WinListBuildAllTabLines()
-    let l:cur   = winnr()
-    execute 'noautocmd ' . l:wl_wnr . 'wincmd w'
-    if get(b:, 'winlist_rendered', []) !=# l:lines
-        setlocal modifiable
-        silent! %delete _
-        silent! call setline(1, l:lines)
-        let b:winlist_rendered = l:lines
-        setlocal nomodifiable nomodified
-    endif
-    let b:winlist_hdr_tids = get(s:, 'winlist_hdr_tids', {})
-    execute 'noautocmd ' . l:cur . 'wincmd w'
+    " (v7.344) ghi thẳng buffer panel, KHÔNG đổi cửa sổ hiện tại.
+    call s:WinListWriteBuf(l:wl_buf, l:lines)
 endfunction
 
 " ── CẬP NHẬT `[+]` NGAY TRONG INSERT MODE (v7.224) ─────────────────────────
@@ -3313,23 +3654,16 @@ function! WinListRefreshAllTabs() abort
 
     if WinListIsOpenAnywhere()
         let l:lines  = WinListBuildAllTabLines()
-        let l:wl_buf = WinListBufName()
-        let l:wl_wnr = bufwinnr(l:wl_buf)
+        let l:wl_bufname = WinListBufName()
+        let l:wl_wnr = bufwinnr(l:wl_bufname)
 
         if l:wl_wnr != -1
-            let l:restore_win = winnr()
-            execute 'noautocmd ' . l:wl_wnr . 'wincmd w'
-            if get(b:, 'winlist_rendered', []) !=# l:lines
-                setlocal modifiable
-                silent! %delete _
-                silent! call setline(1, l:lines)
-                let b:winlist_rendered = l:lines
-                setlocal nomodifiable nomodified
+            let l:wl_buf = winbufnr(l:wl_wnr)
+            if l:wl_buf > 0 && bufname(l:wl_buf) ==# l:wl_bufname
+                call s:WinListWriteBuf(l:wl_buf, l:lines)
+                call setwinvar(l:wl_wnr, '&statusline', '%!WinListStatusLine()')
+                call s:WinListApplySyntaxSafe(l:wl_wnr)
             endif
-            let b:winlist_hdr_tids = get(s:, 'winlist_hdr_tids', {})
-            setlocal statusline=%!WinListStatusLine()
-            silent! call WinListApplySyntax()
-            execute 'noautocmd ' . l:restore_win . 'wincmd w'
         endif
     endif
 
@@ -4237,6 +4571,16 @@ augroup WinListAuto
     autocmd WinEnter * silent! call WinListCheckAutoCloseTab()
     autocmd WinEnter * silent! call WinListRefreshSoon()
     autocmd BufEnter * silent! call WinListRefreshSoon()
+" (v7.339) Chống rò statusline WinList sang cửa sổ code (ảnh 57: statusbar
+" code window hiện [winlist] 5 files 4 tabs): nếu cửa sổ/buffer không phải
+" winlist mà &l:statusline còn dính WinListStatusLine thì xoá về statusline
+" toàn cục.
+function! s:HaozFixLeakedWinListStatus() abort
+    if &filetype !=# 'winlist' && &l:statusline =~# 'WinListStatusLine'
+        setlocal statusline=
+    endif
+endfunction
+autocmd WinEnter,BufEnter,TabEnter * silent! call s:HaozFixLeakedWinListStatus()
     " Con trỏ sang CỬA SỔ CODE -> refresh CẢ WinList VÀ NERDTree (gộp, tối đa
     " 1 lần/300ms). Đứng ở panel thì bỏ qua nên kéo vạch chia không bị chen.
     autocmd WinEnter,BufEnter * silent! call s:RefreshPanelsSoon()
@@ -4248,6 +4592,45 @@ augroup WinListAuto
     autocmd TabNew   * silent! call WinListOnTabNew()
 
     autocmd VimResized * silent! call WinListRefreshSoon()
+augroup END
+
+" (v7.344) TỰ CHỮA BUFFER CODE TỪNG BỊ WINLIST LÀM BẨN (ảnh 60/61): nếu buffer
+" file bình thường lỡ bị set `nomodifiable` hoặc bị WinListApplySyntax() cũ
+" chạy lên (b:winlist_syntax_done / b:current_syntax='winlist') thì bật lại
+" modifiable + nạp lại syntax đúng filetype + reset indent line.
+function! s:HaozHealCodeBuf() abort
+    if &buftype !=# ''
+        return
+    endif
+    if &filetype ==# 'winlist' || &filetype ==# 'termList'
+        return
+    endif
+    let l:fixed = 0
+    let l:bad = get(b:, 'winlist_syntax_done', 0)
+        \ || get(b:, 'current_syntax', '') ==# 'winlist'
+    if !&modifiable
+        setlocal modifiable
+        let l:fixed = 1
+    endif
+    if l:bad
+        unlet! b:winlist_syntax_done
+        let l:syn = &l:syntax !=# '' ? &l:syntax : &l:filetype
+        if l:syn !=# '' && l:syn !=# 'winlist'
+            silent! syntax clear
+            unlet! b:current_syntax
+            setlocal syntax=
+            let &l:syntax = l:syn
+        endif
+        let l:fixed = 1
+    endif
+    if l:fixed && exists(':IndentLinesReset') == 2
+        silent! IndentLinesReset
+    endif
+endfunction
+augroup HaozHealCodeBuf
+    autocmd!
+    autocmd BufEnter,WinEnter,FileType,BufWinEnter,CursorHold *
+        \ silent! call s:HaozHealCodeBuf()
 augroup END
 
 augroup WinListStartup
@@ -6179,6 +6562,33 @@ function! s:VimrcManualContent() abort
     call add(l:L, '  • (v7.315) INDENT LINE: MẶC ĐỊNH 3 ĐỨT `┆`, CẤP HIỆN TẠI ĐỔI NÉT LIỀN ĐẬM `┃` (bạn haozxje 2026-12-16): bỏ `g:indentLine_char_list` xoay vòng — mọi cấp đều dùng `g:indentLine_char = ''┆''` (light triple dash). Thêm cơ chế active guide trong plugin `indentLine.vim` (CẦN COPY kèm `.vim/plugin/indentLine.vim`): `g:indentLine_highlight_active = 1`, `g:indentLine_active_char = ''┃''` (heavy vertical); `s:ActiveUpdate()` tính cấp hiện tại của dòng con trỏ (cột `((indent-1)/sw)*sw+1`), quét block quanh con trỏ tối đa `g:indentLine_active_max_scan`=300 dòng (dùng `indent()` trong C nên nhanh), rồi thêm 1 match `Conceal` priority 50 đè lên cột đó để đổi ký tự thành `┃`; debounce `g:indentLine_active_delay`=30ms qua `CursorMoved/CursorMovedI/WinEnter/BufEnter/TextChanged/TextChangedI(guard exists)/InsertLeave/InsertEnter`; tự xoá khi `IndentLinesDisable`. Chi phí: thêm 1 match/window + quét tối đa 600 dòng sau mỗi lần dừng con trỏ 30ms, không chạy mỗi phím gõ nên gần như không lag; tắt bằng `g:indentLine_highlight_active = 0`.')
     call add(l:L, '  • (v7.316) FIX ACTIVE INDENT GUIDE ĐÚNG CỘT CON TRỎ (bạn haozxje báo 2026-12-16): `s:ActiveUpdate()` trước lấy cột `((indent-1)/sw)*sw+1` (vạch của cấp CHA, lệch trái 1 cấp so với dòng con trỏ) -> đổi thành `l:col = indent(line('.')) + 1` = cột ký tự đầu tiên của dòng con trỏ (thẳng cột con trỏ khi đứng đầu dòng nội dung). Với dòng thụt đúng bội shiftwidth, ví dụ function (0) → for (4) → for (8) → if (12) → if (16): con trỏ ở dòng indent 16 → vạch `┃` ở cột 17 (trên các dòng con indent 20 của block đó), không còn ở cột 13 của block cha.')
     call add(l:L, '  • (v7.317) FIX MẤT VẠCH ACTIVE Ở DÒNG CÙNG CẤP (vd. `let` cùng cấp với `if`) (bạn haozxje 2026-12-16): trước chỉ quét block với `indent >= col` (indent+1) nên dòng `let` indent16 có col17 không có dòng con ngay dưới → mất vạch `┃`. Nay `s:ActiveScanBlock(lnum, thresh, col, maxscan)` quét theo mức thụt lề của CHÍNH dòng con trỏ (`indent >= w_cur`), lấy cả dòng ngang cấp: nếu trong block có dòng sâu hơn (`indent >= col`, vd. 2 dòng con indent20 dưới `if`) thì vạch cột 17 vẫn sáng `┃` kể cả khi con trỏ đứng ở `let`/`endif` cùng cấp; nếu dòng con trỏ là dòng LÁ không có dòng con nào sâu hơn thì fallback về vạch sâu nhất đang hiện trên dòng đó (`((w-1)/sw)*sw+1`) để không mất vạch.')
+    call add(l:L, '  • (v7.318) ACTIVE INDENT LINE MÀU XANH NỀN CURSOR + TRÁNH CONCEAL ĐÈ CHỮ (bạn haozxje 2026-12-16, GVim 9.1): (1) Trên Vim/GVim có `+popupwin` (`exists(''*popup_create'')`): bỏ hẳn matchadd conceal overlay cho vạch active — vẽ ký tự `┃` bằng POPUP 1 cột trong suốt (`s:ActivePopupShow()` tạo popup tại screenpos các dòng con đủ indent>=col, mask các dòng trống xen kẽ; `s:ActivePopupClose()` đóng/tạo lại mỗi lần cập nhật; close khi WinLeave/TabLeave/BufLeave; cập nhật thêm event `WinScrolled`/`VimResized`) với highlight `IndentLineActivePopup` màu `g:indentLine_active_color` mặc định `[''#001933'', 17]` = đúng `guibg` CursorLine (#001933). Nhờ không còn match conceal thứ 2 ở cột active nên không còn lỗi che/mất chữ (vd. `matchlist`). (2) Vim cũ không popup: vẫn fallback matchadd `Conceal` cchar `┃` như cũ.')
+    call add(l:L, '  • (v7.319) HIGHLIGHT TAB HIỆN TẠI TRÊN GVIM 9.1 GIỐNG VIM 8 (bạn haozxje 2026-12-16): GVim 9.1 dùng GTK GUI tab pages tự vẽ nền nên bỏ qua `guibg` của `TabLineSel` -> chỉ đổi chữ, khó phân biệt. Trong `if has(''gui_running'')` thêm `guioptions-=e` (tắt GUI tab pages, dùng tabline trong cửa sổ Vim) + `set tabline=%!HaozTabLine()`: hàm mới `HaozTabLine()` (đặt cạnh `GuiTabLabel()`) vẽ clickable `%nT` cho từng tab, dùng chung `s:BuildTabLabel()` (tên file + [M] + [RO]), chọn `%#TabLineSel#` cho tab hiện tại và `%#TabLine#` cho tab khác, cuối cùng `%#TabLineFill#%T`. Đổi `TabLineSel` thành chữ trắng đậm trên nền NAVY `#001933` (ctermfg=231 ctermbg=17 gui=bold) — `TabLine` xám #888888/đen, `TabLineFill` đen. Muốn màu khác chỉ sửa dòng `highlight TabLineSel`.')
+    call add(l:L, '  • (v7.320) FIX TABLINE GVIM 9.1 + MÀU ACTIVE INDENT LINE (bạn haozxje 2026-12-17): (1) Lỗi tab không đổi là do câu `set guioptions-=mTe`: Vim chỉ bỏ được MỘT cờ mỗi lệnh (`-=` so khớp nguyên chuỗi con) nên `mTe` không khớp gì -> cờ `e` vẫn còn, GUI tab pages GTK vẫn hiện. Tách thành `set guioptions-=m`, `set guioptions-=T`, `set guioptions-=e` -> tabline do Vim vẽ (`HaozTabLine`, `TabLineSel` nền navy #001933 chữ trắng đậm) mới thực sự thay GUI tab pages. (2) `g:indentLine_active_color` đổi từ `[''#001933'', 17]` sang `[''#2f5d87'', 24]` = đúng `guifg` của thanh chia dọc `VertSplit` (xanh sáng hơn một chút, không chói).')
+    call add(l:L, '  • (v7.321) FIX THOÁT VISUAL LINE KHI BẤM LÊN/XUỐNG + VẠCH ACTIVE NÉT LIỀN MẢNH (bạn haozxje 2026-12-17): (1) khi đang ở Visual/Select mode (`mode()` khớp `^[vV^VsS]`), `s:ActiveUpdate()` gọi `s:ActiveClear()` và KHÔNG tạo/cập nhật popup vạch active — tránh popup overlay bật/tắt trong lúc kéo chọn làm GVim 9.1 thoát Visual mode khi bấm mũi tên lên/xuống. Rời Visual xong popup hiện lại nhờ thêm autocmd `ModeChanged` (guard `exists(''##ModeChanged'')`) + CursorMoved như cũ. (2) `g:indentLine_active_char` đổi từ `┃` (heavy) sang `│` (LIGHT VERTICAL) — vạch cấp hiện tại là nét liền mảnh màu VertSplit #2f5d87; nền các cấp vẫn `┆` đứt 3 gạch.')
+    call add(l:L, '  • (v7.322) BỎ POPUP OVERLAY -> ACTIVE INDENT LINE BẰNG TEXTPROP (hết bug chuột/Ctrl-L/Visual) + FIX MENU-TOOLBAR & TABLINE GVIM 9.1 + FIX AUTOINDENT 2sp/4sp (bạn haozxje 2026-12-17): (1) Thay popup 1 cột bằng text property: plugin thêm nhóm IndentLineActive (guifg #2f5d87 cterm24), che ô space ở cột active bằng matchadd Conceal cchar rỗng (0 width) rồi prop_add kiểu IndentLineActiveText text ┆ chèn virtual text ┆ màu xanh đúng cột — mặc định các cấp vẫn ┆ đứt 3 gạch; không còn cửa sổ popup nên không chặn chuột/scroll, không làm thoát Visual, không ảnh hưởng Ctrl-L. Khi buffer mở ở nhiều hơn 1 cửa sổ thì fallback conceal cchar │. (2) GUI options: gom vào HaozApplyGuiOptions() gọi lúc source + autocmd GUIEnter,VimEnter (sau khi GUI khởi động) để ẩn menu/toolbar (guioptions-=m, -=T), tắt GUI tab pages (-=e) và bật tabline Vim vẽ HaozTabLine (tab hiện tại trắng đậm trên nền navy #001933); F10 vẫn toggle menu/toolbar nếu cần. (3) Autoindent: s:HaozAutoIndent() không set b:haoz_indent_done trước các điều kiện sớm nữa (bỏ skip bufname rỗng), thêm autocmd retry BufReadPost,BufWinEnter,BufWritePost,InsertLeave,TextChanged khi buffer chưa đủ điều kiện lúc FileType -> hết cảnh statusline báo [2sp] mà shiftwidth/softtabstop vẫn 4.')
+    call add(l:L, '  • (v7.323) FIX Ctrl-V PASTE VM <-> VSCODE + KHÔNG TĂNG INDENT KHI DÁN TRONG INSERT (bạn haozxje 2026-12-17): (1) ClipPull() giờ lấy clipboard TƯƠI mỗi lần dán từ công cụ hệ thống (wl-paste/xclip/xsel/powershell/pbpaste) để đồng bộ clipboard VSCode/VDP remote, fallback register + nếu không có tool; chuẩn hoá CRLF (ký tự CR) -> LF trước khi setreg. (2) Gộp mapping Ctrl-V cho cả hai trường hợp: Normal :call ClipPull()<CR>p, Visual gvp, Cmdline <C-r>; Insert đổi từ <C-r>+ sang <C-r>=ClipPull()<CR><C-r><C-o> kèm nháy kép đích — <C-r><C-o> chèn LITERAL không autoindent nên dán code nhiều dòng/backslash continuation như HaozToggleFullscreen không tăng indent liên tục. Copy/cut vẫn dùng nháy kép cộng y/d khi có clipboard, hoặc ClipPush khi không có.')
+    call add(l:L, '  • (v7.324) FIX INDENT LINE: BỎ VẠCH ĐÔI DO VIRTUAL TEXT + HẾT KHỰNG CON TRỎ (bạn haozxje 2026-12-17): (1) Text property `text` chèn virtual text làm Vim dịch cột `%v` của các match ảo phía sau thêm 1 -> pattern base `%21v` khớp nhầm ô space -> vẽ THÊM 1 vạch cạnh vạch active. Sửa: plugin dùng cột BYTE `%{i}c` thay `%v` khi buffer expandtab (mặc định), cả pattern base lẫn pattern che space của active; file dùng tab vẫn giữ %v. (2) `s:ActiveTextShow()` chỉ thêm property cho các dòng ĐANG HIỂN THỊ (w0..w$) thay vì cả block tới 600 dòng, và cache signature [buf,changedtick,col,top,bot,w0,w1,active_char] trong `w:indentLine_activeSig` — di chuyển con trỏ trong cùng block không xoá/tạo lại property nên không còn khựng 1 nhịp; thêm lại event WinScrolled/VimResized để cập nhật khi cuộn cửa sổ.')
+    call add(l:L, '  • (v7.325) FIX CON TRỎ KẸT 2 LẦN KHI ĐI QUA VẠCH ACTIVE (bạn haozxje + ảnh 40): fallback cũ khi block không có dòng con sâu hơn (vd. dòng continuation indent12 toàn khối cùng cấp) chọn vạch cấp cha col < indent → ô space bị che 0-width nằm NGAY TRÊN dòng con trỏ nên bấm Left phải 2 lần mới qua. Bỏ fallback: nếu `ActiveScanBlock` báo không có dòng nào `indent >= col` thì gọi `s:ActiveClear()` và không vẽ active guide (cấp hiện tại không có vạch riêng để tô); nhờ vậy ô che 0-width chỉ nằm trên các dòng con sâu hơn, không bao giờ nằm trên dòng con trỏ → con trỏ di chuyển bình thường.')
+    call add(l:L, '  • (v7.326) FIX 2 LỖI ẢNH 41 (bạn haozxje): (1) "KHÔNG MÀU": khôi phục fallback active guide khi block không có dòng sâu hơn (v7.325 bỏ fallback nên mất màu); kẹt con trỏ 2 lần được xử lý bằng cách đặt virtual text của textprop ở cột `col+1` (SAU ô space che 0-width) thay vì `col` — hiển thị y hệt nhưng con trỏ ở cột `col` nằm bên trái glyph nên Left/Right qua glyph chỉ 1 nhịp. (2) "2sp VẼ 4": thêm `s:HaozIndentGuard()` hẹn `timer_start(0)` sau FileType để khôi phục `shiftwidth/tabstop/softtabstop/expandtab` đã dò nếu ftplugin khác (sleuth/verilog...) ghi đè, rồi refresh indentLine; plugin thêm `s:EnsureWidth()` (lưu `w:indentLine_space`, tự dựng lại match nếu bề rộng đổi mà OptionSet lỡ) nên statusline [2sp] và vạch luôn cùng 2 space.')
+    call add(l:L, '  • (v7.327) FIX "SELECT BỊ MẤT MÀU" (bạn haozxje + ảnh 42): nhóm `Visual` mặc định runtime GUI chạy khi `background=dark` mang `guifg=LightGrey`, lệnh cũ `highlight Visual guibg=#003366` không xoá fg nên khi bôi đen mọi chữ thành 1 màu xám nhạt, mất màu syntax. Đổi thành `highlight Visual guifg=NONE ctermfg=NONE guibg=#003366 ctermbg=238 gui=NONE cterm=NONE term=NONE` (fg trong suốt, giữ màu syntax, chỉ đổi nền xanh đậm; bỏ `reverse` mặc định) và khai báo lại trong augroup `HaozVertSplit` trên `ColorScheme` để không bị colorscheme ghi đè.')
+    call add(l:L, '  • (v7.328) VISUALNOS = VISUAL (bạn haozxje hỏi ảnh 43 rồi yêu cầu sửa): khi bôi đen xong chuyển sang GVim khác rồi quay lại, cửa sổ mất focus/không sở hữu selection nên Vim vẽ vùng chọn bằng nhóm `VisualNOS` — mặc định runtime chỉ `gui=bold,underline` không có nền nên mất nền xanh, chỉ còn gạch chân. Đặt `VisualNOS` giống hệt `Visual` (`guifg=NONE ctermfg=NONE guibg=#003366 ctermbg=238 gui=NONE cterm=NONE term=NONE`) và khai báo lại trong augroup `HaozVertSplit` trên `ColorScheme`.')
+    call add(l:L, '  • (v7.329) FIX VẠCH INDENT LỆCH 1 CỘT (bạn haozxje + ảnh 45): active guide tính cột `w_cur+1` nên khi indent dòng con trỏ không chia hết cho shiftwidth (vd. file thụt 2 space nhưng shiftwidth lệch 3 -> dòng indent 4) vạch xanh nằm SÁT BÊN PHẢI vạch xám thay vì trùng lưới nền (plugin vẽ vạch nền ở các cột `k*sw+1`). Plugin `s:ActiveUpdate` giờ SNAP cột về lưới nền: `(w_cur / sw) * sw + 1` (khi w chia hết sw vẫn ra đúng w+1 như cũ). Đồng thời `s:DetectIndentInfo` thêm bộ đếm `l:div[u]` (số dòng thụt chia hết cho u): nếu delta thắng phiếu nhưng không giải thích được >=75% dòng thụt thì chọn bề rộng phủ >=90% (ưu tiên số lớn khi hoà), và fallback GCD hỏng cũng chọn theo độ phủ -> hết cảnh file 2sp bị dò thành 3sp do nhiều dòng nối dài.')
+    call add(l:L, '  • (v7.330) FIX CURSORCOLUMN LỆCH PHẢI 1 Ô KHI BẬT F4 (bạn haozxje + ảnh 46): Vim 9.1 tính `virtcol`/vẽ `cursorcolumn` có cộng virtual text của active indent guide nằm trước con trỏ, nên khi active guide (che space 0-width + prop `┆`) nằm trên chính dòng con trỏ thì vệt dọc cursorcolumn bị đẩy sang phải 1 ô so với con trỏ. Plugin `s:ActiveTextShow()` khi `&l:cursorcolumn` đang BẬT thì LOẠI dòng con trỏ khỏi active prop + thêm match conceal priority 60 khôi phục ô space bình thường trên dòng đó (vạch xám như thường lệ), các dòng khác trong block vẫn xanh; `HaozToggleCursorColumn()` gọi `HaozIndentActiveRefresh()` (plugin) qua timer 0 để cập nhật ngay khi bấm F4 (thêm cả `OptionSet cursorcolumn -> s:ActiveSchedule()`). Khi cursorcolumn TẮT hành vi cũ giữ nguyên.')
+    call add(l:L, '  • (v7.331) FIX "GIỰT HÀNG" KHI BÔI ĐEN 1-2 CHỮ (bạn haozxje + ảnh 47): `concealcursor` mặc định của plugin là `inc` (thiếu `v`), nên vừa vào Visual mode Vim BỎ conceal trên dòng con trỏ: ô space đang bị active guide che 0-width lộ ra thành space rỗng (rộng 1) trong khi virtual text `┆` vẫn còn (~30ms tới khi debounce ActiveClear) -> cả dòng dịch phải 1 ô rồi lại về, nhìn như giựt hàng. Đổi mặc định thành `invc` (giữ conceal cả trong Visual) nên độ rộng dòng không đổi khi vào/thoát Visual; active guide vẫn tự tắt như cũ sau debounce.')
+    call add(l:L, '  • (v7.332) INDENT CÓ PHẦN DƯ ĐẦU BLOCK (bạn haozxje đề xuất): nhiều người thêm 1..sw-1 space trước cả block (vd. sw=4 nhưng các dòng thụt 1,5,9 hoặc 2,6,10...). (1) `s:DetectIndentInfo()` thêm phân bố phần dư `l:rem[u][w%u]` + `s:BestRemPct()`: bề rộng u được coi là khớp nếu một lớp phần dư phủ >=90% dòng thụt (fallback GCD hỏng) hoặc fit >=60% khi delta thắng phiếu; nhờ vậy file block lệch offset vẫn ra đúng unit thay vì rơi về 4. (2) Plugin `indentLine.vim`: với buffer expandtab + không dùng char_list, thay vòng lặp match theo cột cố định bằng MỘT regex tính lưới vạch từ CUỐI phần thụt (`\%(^\s\{sw,}\)\@<= \ze\s\{sw-1}\%(\s\{sw}\)*\%([^ \t]\|$\)`) nên tự bỏ phần dư đầu dòng cho từng dòng — block thụt 9 space (sw4, dư1) có vạch ở cột 6 thay vì 5/9. Active guide: cột `w+1` (khớp lưới offset), fallback dòng lá dùng `w-sw+1` khi w>=2sw, `ActiveScanBlock` trả thêm `deepw` để snap cột active về lưới của dòng con nếu phần dư khác nhau.')
+    call add(l:L, '  • (v7.333) FIX DÒ INDENT FILE LỚN BỊ LỆCH 4SP (bạn haozxje + ảnh 49): trước đây file dài hơn `g:haoz_autoindent_maxlines` (1000) bị lấy mẫu nhảy bước `range(1,nlines,stride)` và BỎ đếm delta (chỉ còn GCD các dòng mẫu) — file 2 space mà mẫu rơi vào các dòng thụt bội 4 (hoặc cấu trúc chẵn/lẻ) cho GCD=4 -> statusline [4sp], vạch lưới 4 lệch. Nay chia ngân sách 1000 dòng thành 5 KHỐI LIỀN NHAU rải đều đầu/giữa/cuối file; trong mỗi khối các dòng vẫn liền nhau nên delta +2 vẫn đếm được, `prev=-1` reset đầu khối; tổng số dòng quét vẫn <= cap nên không chậm thêm.')
+    call add(l:L, '  • (v7.334) ACTIVE INDENT LINE THEO CỘT DỌC CON TRỎ (bạn haozxje hỏi ảnh 50): nếu con trỏ đang đứng trên ô space thuộc lưới vạch indent trong phần thụt (vd. sw=2, dòng thụt 6 space, con trỏ ở cột 5 -> cột 5 là vạch nền), active guide giờ lấy đúng cột `col(''.'')`/`virtcol(''.'')` của con trỏ thay vì cột `w_cur+1`; điều kiện `(c-1) % sw == w_cur % sw`, `c > sw`, `c <= w_cur`. Con trỏ ở ngoài vùng thụt / cột không thuộc lưới vẫn fallback như cũ (cột cấp hiện tại).')
+    call add(l:L, '  • (v7.335) SPAM Ctrl-A / Ctrl-L KHÔNG MẤT VÙNG CHỌN (bạn haozxje yêu cầu): trước đây `nnoremap <C-a> ggVG` chỉ ở Normal nên bấm Ctrl-A lần 2 trong Visual Line gõ `V` làm THOÁT Visual (toggle mất chọn), còn Ctrl-L (`V`) tương tự. Thêm `xnoremap <C-a> <Esc>ggVG` (luôn chọn lại toàn bộ dạng linewise, kết thúc vẫn trong Visual Line) và `xnoremap <C-l> <Esc>gv` (giữ nguyên vùng chọn + mode + con trỏ/anchor); Normal/Insert của Ctrl-L giữ như cũ.')
+    call add(l:L, '  • (v7.336) ACTIVE INDENT LINE PHỦ CẢ VẠCH DỌC + GIỮ VẠCH HIỆN TẠI KHI ĐI SÂU (bạn haozxje + ảnh 51): (1) Khi con trỏ đứng trên một vạch indent (guide_mode), trước đây `ActiveScanBlock` quét theo indent dòng con trỏ nên vạch xanh chỉ phủ block nhỏ (vd. 2 dòng). Nay `s:ActiveScanGuide()` + `s:HasGuideAt()` quét trọn các dòng liền nhau THỰC SỰ có vạch nền tại cột đó (`w >= col+sw-1` và `(w-col) % sw == sw-1`) -> phủ hết cả vạch dọc dài. (2) Khi con trỏ di chuyển ngang vào giữa 2 vạch (vd. cột 6 giữa vạch 5 và 7 với sw=2), active giữ vạch vừa rời nhờ `w:indentLine_cursorGuide` cho tới khi con trỏ chạm vạch kế tiếp (hoặc sang dòng khác thì lấy vạch floor theo cột mới).')
+    call add(l:L, '  • (v7.337) FIX CON TRỎ LỆCH PHẢI/TRÁI KHI LÊN/XUỐNG + GLITCH DÒNG OFFSCREEN + BỎ Ctrl-Insert (bạn haozxje + ảnh 52/53/54): (1) Active overlay luôn LOẠI dòng con trỏ (không chỉ khi cursorcolumn ON): dòng con trỏ giữ vạch xám conceal gốc rộng 1, các dòng khác vẫn xanh -> cursor không đứng trên ô hide 0-width/virtual text nên cursorcolumn và vẽ cursor không lệch. (2) Thêm `HaozIndentActiveClearNow()` và map `j k G <Down> <Up> <PageDown> <PageUp> <C-e> <C-y> <LeftMouse>` (Normal; Insert thêm các phím mũi tên/Page; các map C-u/C-d/C-b/C-f sẵn có giữ nguyên) qua `HaozBeforeMove()` xoá active overlay ĐỒNG BỘ trước khi di chuyển -> con trỏ không đáp vào ô hide 0-width của dòng đích (hết lệch 1 ô khi click/↓/↑); overlay tự hiện lại sau debounce khi dừng. (3) Hide match của active guide giờ CHỈ phủ vùng đang hiển thị `l:lo..l:hi` thay vì cả block `a:top..a:bot`: dòng mới cuộn vào màn hình chưa có prop (debounce) vẫn hiển thị vạch xám bình thường, không bị hide 0-width thiếu glyph -> hết glitch line/indent sai khi cuộn qua dòng offscreen. (4) Bỏ tính năng Ctrl-Insert: `noremap/noremap!/tnoremap <C-Insert> <Nop>`.')
+    call add(l:L, '  • (v7.338) FIX "THIẾU MÀU" ACTIVE GUIDE TRÊN DÒNG CON TRỎ (bạn haozxje + ảnh 55): dòng con trỏ vẫn LUÔN tách khỏi textprop overlay (hide 0-width + virtual text) để cursor/virtcol/cursorcolumn/lên-xuống/click không lệch; glyph xanh trên đúng dòng con trỏ được vẽ bằng POPUP 1 ô trong suốt (`s:ActivePopupShow`, highlight IndentLineActive, padding/border=0) — không đụng buffer nên vạch xanh liền mạch trên dòng con trỏ mà cursor vẫn chuẩn. Popup tự đóng/mở theo `ActiveTextClear`/`ActiveClear`; các mapping `HaozBeforeMove` (thêm ScrollWheelUp/Down, LeftMouse ở Insert/Visual) xoá active + đóng popup TRƯỚC khi di chuyển/click nên click xuyên qua được và không đáp vào ô hide 0-width. Khi con trỏ đứng đúng ô vạch xanh hoặc bật cursorcolumn thì popup không vẽ (giữ vạch xám + cursor).')
+    call add(l:L, '  • (v7.339) FIX "THIẾU MÀU" QUA DÒNG TRỐNG (ảnh 56) + STATUSLINE WINLIST RÒ SANG CODE (ảnh 57): (1) `s:ActiveScanGuide()` bỏ qua dòng trắng thay vì dừng — trước đây một dòng trống giữa block cắt vạch active nên chỉ dòng con trỏ còn xanh (popup), phần dưới thành xám; hide match của active cũng thêm `\ze\s*\S` để không che space trên dòng chỉ có space. (2) Statusline cửa sổ code đôi khi bị setlocal thành `%!WinListStatusLine()` (rò từ panel WinList) → thêm `s:HaozFixLeakedWinListStatus()` trên WinEnter/BufEnter/TabEnter: cửa sổ không phải winlist mà &l:statusline còn WinListStatusLine thì `setlocal statusline=` để dùng lại statusline chuẩn.')
+    call add(l:L, '  • (v7.340) FIX CUỘN CHUỘT GÂY RELOAD/SAI BÉT + STATUSLINE WINLIST (bạn haozxje + ảnh 58): (1) BỎ hẳn mapping `<expr> <ScrollWheelUp>/<ScrollWheelDown>` và các mapping `<LeftMouse>` toàn cục thêm ở v7.337/7.338 — mapping chuột toàn cục làm cuộn chuột trong GVim bị rối/redraw sai; trả lại hành vi cuộn chuột gốc của Vim. Các map `j k G <Down> <Up> <Page*>` giữ nguyên để xoá active trước khi di chuyển dòng. (2) Statusline WinList rò sang code: sửa TẬN GỐC `WinListApplyStatusLine()`, `WinListRefresh()`, `WinListRefreshAllTabs()` dùng `setwinvar(win, ''&statusline'', ''%!WinListStatusLine()'')` thay vì switch cửa sổ + `setlocal`; giữ guard `s:HaozFixLeakedWinListStatus()` để dọn nếu còn sót.')
+    call add(l:L, '  • (v7.341) FIX SÓT MÀU XÁM ĐÚNG Ô CON TRỎ TRÊN VẠCH ACTIVE (bạn haozxje + ảnh 59): `s:ActivePopupShow()` trước bỏ qua popup khi `col(".") == active_col` (cố tránh che cursor), nên khi con trỏ đứng đúng ô vạch thì còn 1 điểm xám/đứt màu. Bỏ điều kiện đó: popup 1 ô trong suốt vẫn vẽ glyph xanh tại ô con trỏ (chỉ phủ glyph, cursor bar nền vẫn hiện) — vạch xanh liền mạch kể cả ô con trỏ.')
+    call add(l:L, '  • (v7.342) INSERT ENTER GIỮ NGUYÊN INDENT (bạn haozxje yêu cầu): tắt `indentexpr`, `cindent`, `smartindent`, `indentkeys` cho buffer code (trừ md/markdown) bằng `timer_start(0)` sau FileType để đè các indent script/ftplugin (vd. `GetVerilogSystemVerilogIndent()`/`SystemVerilogIndent()` làm Enter sau `begin` tự tăng 1 cấp). Chỉ còn `autoindent`: gõ Enter trong Insert sẽ copy đúng độ thụt của dòng hiện tại, không tự lên/xuống level.')
+    call add(l:L, '  • (v7.343) ĐỔI NÉT INDENT: MẶC ĐỊNH `│` LIỀN MẢNH + HIGHLIGHT `│` LIỀN MẢNH MÀU XANH (bạn haozxje yêu cầu): `g:indentLine_char = ''│''` (U+2502 light vertical, thay `┆`) và `g:indentLine_active_char = ''│''` (màu xanh #2f5d87 giữ nguyên) — mọi cấp vạch nền là nét liền mảnh; vạch cấp hiện tại cũng nét liền mảnh nhưng màu xanh.')
+    call add(l:L, '  • (v7.344) FIX RELOAD LIÊN TỤC + MẤT SYNTAX/INDENT LINE + E21 NOMODIFIABLE (ảnh 60/61): (1) `s:AutoSaveWrite()` ghi trong autocmd (InsertLeave/CursorHold) bị Vim chặn BufWritePost nên `b:haoz_ftime` cũ -> `s:HaozCheckTimeSafe()` tưởng file đổi trên đĩa, gọi `checktime` reload liên tục sau mỗi lần Esc/gõ. Thêm `s:AutoSaveStamp()` cập nhật `b:haoz_ftime` ngay sau mỗi `:write`; `s:HaozCheckTimeSafe()` bỏ qua khi đang Insert/Replace (`mode()=~''^[iR]''`). (2) WinList không bao giờ `wincmd` + `setlocal` lên buffer khác nữa: thêm `s:WinListWriteBuf()` ghi thẳng buffer `__WindowList__` bằng `deletebufline()/setbufline()` (+ fallback có guard tên buffer), `s:WinListApplySyntaxSafe()` dùng `win_execute()` vào đúng cửa sổ WinList, `WinListApplySyntax()` có hard guard `bufname(''%'') !=# WinListBufName()` -> không bao giờ `syntax clear`/`setlocal nomodifiable` lên buffer code. (3) Thêm `s:HaozHealCodeBuf()` (BufEnter/WinEnter/FileType/BufWinEnter/CursorHold): tự bật lại `modifiable`, nạp lại syntax theo filetype và reset indent line cho buffer code từng bị làm bẩn.')
     call add(l:L, '  • THEO LINK NỘI BỘ: đặt con trỏ lên `[text](#anchor)` (bảng Contents) rồi `<C-]>` hoặc DOUBLE-CLICK -> nhảy tới tiêu đề có slug khớp (GitHub-style, giữ dấu tiếng Việt; không khớp chính xác thì so lần 2 sau khi bỏ dấu cả hai phía; vẫn không khớp thì so TIỀN TỐ, và anchor `%xx` được giải mã). Tiêu đề thụt lề bao nhiêu cũng được. Link không nằm dưới con trỏ mà dòng chỉ có 1 link thì vẫn nhảy.  Nhảy xong TỰ VỀ NORMAL (double-click không để lại Visual mode). Lệnh: `:MdLink`.  (`:MdSyn` = soi nhóm syntax/màu dưới con trỏ) (FOLD của .md xem mục ▶ FOLDING)')
     call add(l:L, '  • `noautoread` — KHÔNG tự nạp lại file khi file đổi trên đĩa (NFS lệch giờ làm Vim tưởng file đổi liên tục -> tự reload, MẤT dòng chưa ghi, con trỏ nhảy).  Muốn nạp lại: `:e` (hoặc `:e!`). `FileChangedShell` chặn nạp lại nếu buffer còn thay đổi chưa ghi.')
     call add(l:L, '  • SWAP FILE: vẫn bật (lưới an toàn cho auto-save), nhưng dồn về `~/.vim/swp/` — không rải *.swp trong cây source')
