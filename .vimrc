@@ -1,6 +1,6 @@
 " ╔══════════════════════════════════════════════════════════════════════════╗
 " ║  Author   : haozxje                                                      ║
-" ║  Version  : 7.352                                                        ║
+" ║  Version  : 7.353                                                        ║
 " ║  Modified : 2026-12-19                                                   ║
 " ║  Desc     : Personal GVIM configuration — themes, keymaps, WinList       ║
 " ║             (always-on) + on-demand NERDTree, statusline with            ║
@@ -2441,8 +2441,15 @@ let g:indentLine_color_gui = '#363636'
 " đặc (IndentLineActiveBar) khi popup không tạo được. Cần bản
 " `.vim/plugin/indentLine.vim` v7.351 đi kèm trong repo! (v7.351: popup tạo
 " chịu lỗi — thử dict đầy đủ rồi lùi dần về tối thiểu cho Vim 8.1/8.2 cũ.)
+" (v7.353) TẮT HIGHLIGHT VẠCH INDENT CẤP HIỆN TẠI (active indent guide) —
+" bạn haozxje báo làm LAG gvim (popup 1 ô được tạo/đóng + redraw sau mỗi lần
+" con trỏ dừng 30ms). Mặc định giờ = 0: chỉ còn vạch nền `│` xám #363636,
+" KHÔNG popup/fallback bar, KHÔNG quét block. Bật lại tạm trong phiên:
+"   :let g:indentLine_highlight_active = 1
+" (hoặc đổi số 0 -> 1 dưới đây rồi khởi động lại). Cần plugin indentLine.vim
+" bản v7.353 (có guard cùng cờ) đi kèm.
 let g:indentLine_char = '│'
-let g:indentLine_highlight_active = get(g:, 'indentLine_highlight_active', 1)
+let g:indentLine_highlight_active = get(g:, 'indentLine_highlight_active', 0)
 let g:indentLine_active_char = get(g:, 'indentLine_active_char', '│')
 " màu vạch active = màu foreground của thanh chia dọc (VertSplit #2f5d87 / cterm 24)
 let g:indentLine_active_color = get(g:, 'indentLine_active_color', ['#2f5d87', 24])
@@ -6608,6 +6615,7 @@ function! s:VimrcManualContent() abort
     call add(l:L, '  • (v7.350) VẠCH ACTIVE: HỖ TRỢ NOEXPANDTAB + FALLBACK Ô XANH ĐẶC (bạn haozxje báo "giờ thì chẳng có highlight indent nào"): `s:ActivePopupsShow()` v7.349 bail ngay khi `&l:expandtab != 1` nên buffer thụt tab không bao giờ có vạch active. Nay bỏ điều kiện đó: expandtab dùng byte col như cũ; noexpandtab đổi cột hiển thị `a:col` sang byte index bằng `virtcol2col(winid, lnum, col)` rồi mới đặt popup (chỉ nhận ký tự SPACE nằm trong phần thụt, `indent(lnum) >= col`). Nếu không có `popup_create`/`screenpos` hoặc có dòng đủ điều kiện mà không tạo được popup nào -> fallback `s:ActiveBarFallback()` = matchadd group `IndentLineActiveBar` (fg=bg=#2f5d87, ưu tiên 50) tô nền ô space thành 1 ô xanh đặc (expandtab: `^ \{col-1}\zs `; noexpandtab: `\s\+\zs\%{col}v `) — cũng KHÔNG conceal, KHÔNG đổi độ rộng nên không ẩn chữ. `hlexists(''IndentLineActive'')` thiếu thì tự định nghĩa lại. Test: z.sv expandtab -> popup `│` xanh đúng cột (2 glyph L2c24, 1 glyph L10c20); file tab (noexpandtab) -> có popup/fallback, chữ nguyên vẹn.')
     call add(l:L, '  • (v7.351) POPUP TẠO CHỊU LỖI (bạn haozxje + ảnh 4: v7.350 hiện 2 Ô XANH ĐẶC ở L21/L23 = fallback bar chạy vì popup_create cũ ném lỗi/không tồn tại trên Vim máy VM): thêm `s:PopupTryCreate(text,row,col)` thử lần lượt dict đầy đủ -> bỏ các key mới (`scrollbar`, rồi `drag`/`resize`, rồi chỉ padding/border) -> `{}` cho tới khi popup_create trả id > 0. Mục đích: Vim 8.1/8.2 bản cũ không nhận vài option -> trước đây try/catch nuốt lỗi -> toàn bộ popup fail -> rơi xuống fallback ô đặc. Nếu vẫn ra ô đặc thì Vim VM không có popupwin (vd Vim 8.0) — cần `:echo v:version has(''popupwin'') exists(''*popup_create'') exists(''*prop_add'')` để biết.')
     call add(l:L, '  • (v7.352) ĐỔI MẶC ĐỊNH VẠCH INDENT VỀ NÉT LIỀN MẢNH (bạn haozxje yêu cầu 2026-12-19: "đổi cho tao mặc định liền mảnh"): `g:indentLine_char = ''│''` (U+2502 light vertical, màu xám #363636) thay `''┆''` 3 nét đứt — mọi cấp là nét liền mảnh; cấp hiện tại vẫn highlight xanh (#2f5d87) qua popup `│` nếu Vim có popupwin, không thì fallback ô xanh đặc IndentLineActiveBar.')
+    call add(l:L, '  • (v7.353) TẮT HIGHLIGHT VẠCH INDENT CẤP HIỆN TẠI (bạn haozxje yêu cầu 2026-12-19: "tắt tính năng highlight current active indent line … nó làm lag gvim"): `g:indentLine_highlight_active` mặc định **0** — KHÔNG còn popup/ô xanh/active bar, KHÔNG quét block, KHÔNG hẹn timer mỗi lần di chuyển con trỏ. Vạch nền `│` xám #363636 vẫn giữ nguyên. Plugin `indentLine.vim` thêm guard cùng cờ ở `HaozIndentActiveClearNow()` (đường `HaozBeforeMove` gọi mỗi lần bấm `j`/`k`/mũi tên) và các autocmd active tự thoát ngay ở dòng đầu. Bật lại tạm trong phiên: `:let g:indentLine_highlight_active = 1` (hoặc sửa số 0 -> 1 trong `.vimrc`).')
     call add(l:L, '  • THEO LINK NỘI BỘ: đặt con trỏ lên `[text](#anchor)` (bảng Contents) rồi `<C-]>` hoặc DOUBLE-CLICK -> nhảy tới tiêu đề có slug khớp (GitHub-style, giữ dấu tiếng Việt; không khớp chính xác thì so lần 2 sau khi bỏ dấu cả hai phía; vẫn không khớp thì so TIỀN TỐ, và anchor `%xx` được giải mã). Tiêu đề thụt lề bao nhiêu cũng được. Link không nằm dưới con trỏ mà dòng chỉ có 1 link thì vẫn nhảy.  Nhảy xong TỰ VỀ NORMAL (double-click không để lại Visual mode). Lệnh: `:MdLink`.  (`:MdSyn` = soi nhóm syntax/màu dưới con trỏ) (FOLD của .md xem mục ▶ FOLDING)')
     call add(l:L, '  • `noautoread` — KHÔNG tự nạp lại file khi file đổi trên đĩa (NFS lệch giờ làm Vim tưởng file đổi liên tục -> tự reload, MẤT dòng chưa ghi, con trỏ nhảy).  Muốn nạp lại: `:e` (hoặc `:e!`). `FileChangedShell` chặn nạp lại nếu buffer còn thay đổi chưa ghi.')
     call add(l:L, '  • SWAP FILE: vẫn bật (lưới an toàn cho auto-save), nhưng dồn về `~/.vim/swp/` — không rải *.swp trong cây source')
