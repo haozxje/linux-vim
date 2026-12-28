@@ -1,6 +1,6 @@
 " ╔══════════════════════════════════════════════════════════════════════════╗
 " ║  Author   : haozxje                                                      ║
-" ║  Version  : 7.359                                                        ║
+" ║  Version  : 7.360                                                        ║
 " ║  Modified : 2026-12-28                                                   ║
 " ║  Desc     : Personal GVIM configuration — themes, keymaps, WinList       ║
 " ║             (always-on) + on-demand NERDTree, statusline with            ║
@@ -1355,10 +1355,13 @@ function! UncommentLine()
 endfunction
 
 function! CommentRange(start, end)
+    " (v7.360) bỏ qua dòng TRỐNG và dòng ĐÃ comment (tránh `// // code`):
+    " vùng trộn (có dòng chưa comment) thì chỉ thêm leader cho dòng chưa có.
+    let l:cl = exists('b:comment_leader') ? b:comment_leader : '//'
     for lnum in range(a:start, a:end)
         let line = getline(lnum)
-        if line =~ '\S'
-            silent! call setline(lnum, substitute(line, '^\(\s*\)\(.*\)', '\1' . b:comment_leader . ' \2', ''))
+        if line =~ '\S' && line !~ '^\s*' . l:cl
+            silent! call setline(lnum, substitute(line, '^\(\s*\)\(.*\)', '\1' . l:cl . ' \2', ''))
         endif
     endfor
 endfunction
@@ -1386,7 +1389,11 @@ function! ToggleCommentRange(start, end)
     let cl = exists('b:comment_leader') ? b:comment_leader : '//'
     let all_commented = 1
     for lnum in range(a:start, a:end)
-        if getline(lnum) !~ '^\s*' . cl
+        " (v7.360) DÒNG TRỐNG / chỉ có space KHÔNG tính là "chưa comment":
+        " trước đây dòng trống làm all_commented = 0 -> không bao giờ bỏ được
+        " comment của vùng có dòng trống (còn thêm leader vào vùng đã comment).
+        let content = substitute(getline(lnum), '^\s*', '', '')
+        if content != '' && content !~ '^' . cl
             let all_commented = 0
             break
         endif
@@ -6723,6 +6730,7 @@ function! s:VimrcManualContent() abort
     call add(l:L, '  • (v7.357) MÀU ĐƯỜNG DẪN TRONG WINLIST = XANH BIỂN (bạn haozxje yêu cầu 2026-12-28: "đổi màu path của file thành màu xanh biển"): `WinListPath` trong `WinListSetupHighlight()` đổi từ xám `#7a8a9a` (ctermfg 66) -> xanh biển `#61afef` (ctermfg 75, gui=NONE), đúng tông `blue` của `colors/haoz.vim` (dùng chung với mdCodePath / Function / WinListHeader). Áp cho dòng heading thư mục (bắt đầu bằng `…`, `/`, `~`) và cả phần wrap của nó (cùng một dòng buffer). `ColorScheme` gọi lại `WinListSetupHighlight()` nên không bị colorscheme đè.')
     call add(l:L, '  • (v7.358) TẮT HIGHLIGHT DÒNG ĐƯỜNG DẪN TRONG WINLIST (bạn haozxje yêu cầu 2026-12-28: "đừng highlight path được không, highlight file hiện tại là đẹp rồi"): bỏ `cursorline` của panel WinList -> `setlocal nocursorline` ở cả 2 chỗ: autocmd `FileType winlist` và `s:SetupWinListWindow()`. Dòng heading đường dẫn (và dòng con trỏ khi đứng trong panel) không còn thanh nền `#001933` của `CursorLine`; chữ heading vẫn xanh biển `WinListPath`; file đang active vẫn tô nền xanh `#003366` (`WinListActive`) như cũ.')
     call add(l:L, '  • (v7.359) ĐỔI FORMAT TAG HAOZXJE (bạn haozxje yêu cầu 2026-12-28: "đổi format cho tao thành [haozxje][YYYYMMDD]"): `s:HaozTagText()` trả `[haozxje][YYYYMMDD] ` (strftime ''%Y%m%d'', bỏ giờ HHMM) thay vì `[haozxje-YYYYMMDD-HHMM] `. `s:HaozTagPattern()` thêm nhánh `l:plain = \[\%(haozxje\|haoz\)\]\s*\[\d\{8\}\]` đứng ĐẦU danh sách để `hh`/`ch` gỡ được tag format mới, đồng thời vẫn nhận các format cũ (`[haozxje-YYYYMMDD-HHMM]`, `[haoz-…]`, `haoz: [YYYYMMDD-HHMM]`). Không đổi phím hay hành vi gì khác — `hh` = cuối dòng, `ch` = đầu code, `cc` = comment thường.')
+    call add(l:L, '  • (v7.360) FIX `cc` TRÊN VÙNG CHỌN CÓ DÒNG TRỐNG KHÔNG BỎ COMMENT ĐƯỢC (bạn haozxje báo 2026-12-28: "khi chọn nhiều dòng, có dòng trống, khi muốn bỏ comment thì không được"): `ToggleCommentRange()` cũ coi MỌI dòng trong vùng, kể cả dòng trống/space, là phải bắt đầu bằng comment leader -> có dòng trống là `all_commented = 0` mãi -> lần nào bấm `cc` cũng chạy nhánh COMMENT (còn thêm leader lên vùng đã comment). Nay bỏ qua dòng trống/chỉ có space (`content = substitute(getline(lnum), ''^\s*'', '''', '''')`; chỉ xét dòng `content != ''''`). Kèm `CommentRange()` chỉ thêm leader cho dòng CHƯA comment (`line !~ ''^\s*'' . cl`) -> vùng trộn không bị `// // code`. UncommentRange/CommentLine giữ nguyên.')
     call add(l:L, '  • THEO LINK NỘI BỘ: đặt con trỏ lên `[text](#anchor)` (bảng Contents) rồi `<C-]>` hoặc DOUBLE-CLICK -> nhảy tới tiêu đề có slug khớp (GitHub-style, giữ dấu tiếng Việt; không khớp chính xác thì so lần 2 sau khi bỏ dấu cả hai phía; vẫn không khớp thì so TIỀN TỐ, và anchor `%xx` được giải mã). Tiêu đề thụt lề bao nhiêu cũng được. Link không nằm dưới con trỏ mà dòng chỉ có 1 link thì vẫn nhảy.  Nhảy xong TỰ VỀ NORMAL (double-click không để lại Visual mode). Lệnh: `:MdLink`.  (`:MdSyn` = soi nhóm syntax/màu dưới con trỏ) (FOLD của .md xem mục ▶ FOLDING)')
     call add(l:L, '  • `noautoread` — KHÔNG tự nạp lại file khi file đổi trên đĩa (NFS lệch giờ làm Vim tưởng file đổi liên tục -> tự reload, MẤT dòng chưa ghi, con trỏ nhảy).  Muốn nạp lại: `:e` (hoặc `:e!`). `FileChangedShell` chặn nạp lại nếu buffer còn thay đổi chưa ghi.')
     call add(l:L, '  • SWAP FILE: vẫn bật (lưới an toàn cho auto-save), nhưng dồn về `~/.vim/swp/` — không rải *.swp trong cây source')
