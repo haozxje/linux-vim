@@ -57,7 +57,7 @@ Sau đó mở **GVim**. Nếu mở bằng `vim` trong terminal thì `.gvimrc` kh
 | `Enter Enter` | **chỉ căn đều** các cửa sổ (`wincmd =`), panel về đúng cỡ; đang phóng to thì đây là đường thu về |
 | `za` | đóng/mở fold đang đứng |
 | `zo` | mở hết ⇄ gập về mức mặc định |
-| `cc` | bật/tắt comment (Normal: 1 dòng, Visual: vùng chọn) |
+| `cc` | bật/tắt comment (Normal: 1 dòng, Visual: vùng chọn; dòng trống trong vùng được bỏ qua — v7.360) |
 | `hh` / `ch` | thêm tag `[haozxje][YYYYMMDD]` ở cuối / đầu dòng |
 | `mh` / `ml` | đánh dấu (highlight) từ / vùng chọn · xoá hết mark |
 | `dd` / `dm` | chèn câu mẫu (GVim) / mở menu chọn câu |
