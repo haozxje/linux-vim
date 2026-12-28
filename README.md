@@ -58,7 +58,7 @@ Sau đó mở **GVim**. Nếu mở bằng `vim` trong terminal thì `.gvimrc` kh
 | `za` | đóng/mở fold đang đứng |
 | `zo` | mở hết ⇄ gập về mức mặc định |
 | `cc` | bật/tắt comment (Normal: 1 dòng, Visual: vùng chọn) |
-| `hh` / `ch` | thêm tag `[haozxje-YYYYMMDD-HHMM]` ở cuối / đầu dòng |
+| `hh` / `ch` | thêm tag `[haozxje][YYYYMMDD]` ở cuối / đầu dòng |
 | `mh` / `ml` | đánh dấu (highlight) từ / vùng chọn · xoá hết mark |
 | `dd` / `dm` | chèn câu mẫu (GVim) / mở menu chọn câu |
 | `Ctrl-C` / `Ctrl-V` / `Ctrl-X` | copy / paste / cut qua clipboard hệ thống |
