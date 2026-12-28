@@ -1,7 +1,7 @@
 " ╔══════════════════════════════════════════════════════════════════════════╗
 " ║  Author   : haozxje                                                      ║
-" ║  Version  : 7.355                                                        ║
-" ║  Modified : 2026-12-19                                                   ║
+" ║  Version  : 7.358                                                        ║
+" ║  Modified : 2026-12-28                                                   ║
 " ║  Desc     : Personal GVIM configuration — themes, keymaps, WinList       ║
 " ║             (always-on) + on-demand NERDTree, statusline with            ║
 " ║             [CL:TL], panel-aware tab label & window title, diff,         ║
@@ -2747,7 +2747,7 @@ augroup END
 let g:winlist_min_width    = 15
 let g:winlist_max_width    = 60
 let g:winlist_padding      = 2
-let g:winlist_width        = 36
+let g:winlist_width        = 50
 let g:winlist_full_path    = get(g:, 'winlist_full_path', 0)
 
 let NERDTreeShowHidden     = 1
@@ -3458,7 +3458,10 @@ function! WinListSetupHighlight() abort
     silent! highlight WinListActiveMark guifg=#E06C75 guibg=#003366 ctermfg=204 ctermbg=DarkBlue gui=bold
     silent! highlight default WinListModified   guifg=#E06C75 ctermfg=204 gui=bold
     silent! highlight default WinListSpecial    guifg=#5C6370 ctermfg=59  gui=italic
-    silent! highlight default WinListPath       guifg=#7a8a9a ctermfg=66
+    " (v7.357) heading đường dẫn thư mục: xám #7a8a9a -> XANH BIỂN #61afef
+    " (bạn haozxje yêu cầu 2026-12-28: "đổi màu path của file thành màu xanh biển"),
+    " cùng tông `blue` của colors/haoz.vim (mdCodePath, Function, WinListHeader).
+    silent! highlight default WinListPath       guifg=#61afef ctermfg=75 gui=NONE
     " Dòng TERMINAL trong WinList: hồng sakura (#ffb7c5). Dòng ĐANG active
     " giữ nguyên nền #003366 của WinListActive, chỉ đổi màu chữ.
     silent! highlight default WinListTerminal    guifg=#ffb7c5 ctermfg=218 gui=bold
@@ -3481,7 +3484,7 @@ augroup WinListHighlight
         autocmd!
         autocmd FileType winlist setlocal wrap linebreak
                                \ nonumber norelativenumber nolist
-                               \ cursorline buftype=nofile noswapfile nobuflisted
+                               \ nocursorline buftype=nofile noswapfile nobuflisted
                                \ winfixwidth winfixheight signcolumn=no
                                \ selectmode=
         autocmd FileType winlist silent! call <SID>WinListMappings()
@@ -3848,7 +3851,10 @@ function! s:SetupWinListWindow() abort
     setlocal buftype=nofile bufhidden=hide
     setlocal noswapfile nobuflisted
     setlocal wrap linebreak number norelativenumber
-    setlocal cursorline filetype=winlist signcolumn=no
+    " (v7.358) TẮT cursorline trong WinList (bạn haozxje: "đừng highlight path,
+    " highlight file hiện tại là đẹp rồi") — dòng heading đường dẫn không còn
+    " thanh nền #001933; file đang active vẫn tô nền xanh WinListActive.
+    setlocal nocursorline filetype=winlist signcolumn=no
     setlocal statusline=%!WinListStatusLine()
 
     " Không cho chuột biến panel thành vùng chọn (Select/Visual mode).
@@ -6708,6 +6714,9 @@ function! s:VimrcManualContent() abort
     call add(l:L, '  • (v7.352) ĐỔI MẶC ĐỊNH VẠCH INDENT VỀ NÉT LIỀN MẢNH (bạn haozxje yêu cầu 2026-12-19: "đổi cho tao mặc định liền mảnh"): `g:indentLine_char = ''│''` (U+2502 light vertical, màu xám #363636) thay `''┆''` 3 nét đứt — mọi cấp là nét liền mảnh; cấp hiện tại vẫn highlight xanh (#2f5d87) qua popup `│` nếu Vim có popupwin, không thì fallback ô xanh đặc IndentLineActiveBar.')
     call add(l:L, '  • (v7.353) TẮT HIGHLIGHT VẠCH INDENT CẤP HIỆN TẠI (bạn haozxje yêu cầu 2026-12-19: "tắt tính năng highlight current active indent line … nó làm lag gvim"): `g:indentLine_highlight_active` mặc định **0** — KHÔNG còn popup/ô xanh/active bar, KHÔNG quét block, KHÔNG hẹn timer mỗi lần di chuyển con trỏ. Vạch nền `│` xám #363636 vẫn giữ nguyên. Plugin `indentLine.vim` thêm guard cùng cờ ở `HaozIndentActiveClearNow()` (đường `HaozBeforeMove` gọi mỗi lần bấm `j`/`k`/mũi tên) và các autocmd active tự thoát ngay ở dòng đầu. Bật lại tạm trong phiên: `:let g:indentLine_highlight_active = 1` (hoặc sửa số 0 -> 1 trong `.vimrc`).')
     call add(l:L, '  • (v7.355) FIX gf MỞ TRÙNG FILE -> WINLIST LIỆT KÊ 1 FILE 2 DÒNG (bạn haozxje + ảnh: sau khi gf, WinList hiện `[1] jtag_force_password_323609948.log` VÀ `[2] jtag_force_password_323609948.log` — cùng tên, cùng heading đường dẫn, 2 số tab khác nhau): do gf so khớp file ĐANG MỞ bằng chuỗi thô (`simplify(fnamemodify(name, ":p"))`) nên buffer mở bằng tên tương đối/symlink/.. không được nhận ra -> `:tabedit` mở thêm tab/buffer trùng cho cùng file. Vá: thêm `s:NormPath()` + `s:NormPathCached()` (expand + `fnamemodify(":p")` + `simplify` + `resolve()` symlink + bỏ `/` cuối, cache) dùng ở `s:ResolvePath()`, `s:BufNrForPath()` (khớp đường dẫn thật, ưu tiên buffer loaded), `WinListBuildAllTabLines()` (gom nhóm + nhận diện trùng theo dir/file đã chuẩn hoá: cùng file chỉ hiện MỘT entry, bản trùng đang ACTIVE thì thay chỗ bản cũ), `s:WinListTotalFiles()`; `s:JumpToBuf()` ưu tiên TAB HIỆN TẠI trước rồi mới quét các tab khác. (Bản v7.354 thử đoán sai thành layout ngang nên đã GỠ HẲN — WinList rộng là do bạn tự kéo vạch chia, không phải lỗi.)')
+    call add(l:L, '  • (v7.356) ĐỔI BỀ NGANG WINLIST 36 -> 50 CỘT (bạn haozxje yêu cầu 2026-12-28: "đổi thành size 50"): `let g:winlist_width = 50` (dòng 2750; vẫn trong khoảng 15..60 = `g:winlist_min_width`..`g:winlist_max_width` và <= nửa màn hình). Không đổi code nào khác — `s:ColumnWidth()`, `s:WinListEnforceWidth()`, `WinListFixWidth()` đều đọc `g:winlist_width`. Ép ngay trong phiên: `:let g:winlist_width = 50` rồi `<leader>W` (`:WinListFix`).')
+    call add(l:L, '  • (v7.357) MÀU ĐƯỜNG DẪN TRONG WINLIST = XANH BIỂN (bạn haozxje yêu cầu 2026-12-28: "đổi màu path của file thành màu xanh biển"): `WinListPath` trong `WinListSetupHighlight()` đổi từ xám `#7a8a9a` (ctermfg 66) -> xanh biển `#61afef` (ctermfg 75, gui=NONE), đúng tông `blue` của `colors/haoz.vim` (dùng chung với mdCodePath / Function / WinListHeader). Áp cho dòng heading thư mục (bắt đầu bằng `…`, `/`, `~`) và cả phần wrap của nó (cùng một dòng buffer). `ColorScheme` gọi lại `WinListSetupHighlight()` nên không bị colorscheme đè.')
+    call add(l:L, '  • (v7.358) TẮT HIGHLIGHT DÒNG ĐƯỜNG DẪN TRONG WINLIST (bạn haozxje yêu cầu 2026-12-28: "đừng highlight path được không, highlight file hiện tại là đẹp rồi"): bỏ `cursorline` của panel WinList -> `setlocal nocursorline` ở cả 2 chỗ: autocmd `FileType winlist` và `s:SetupWinListWindow()`. Dòng heading đường dẫn (và dòng con trỏ khi đứng trong panel) không còn thanh nền `#001933` của `CursorLine`; chữ heading vẫn xanh biển `WinListPath`; file đang active vẫn tô nền xanh `#003366` (`WinListActive`) như cũ.')
     call add(l:L, '  • THEO LINK NỘI BỘ: đặt con trỏ lên `[text](#anchor)` (bảng Contents) rồi `<C-]>` hoặc DOUBLE-CLICK -> nhảy tới tiêu đề có slug khớp (GitHub-style, giữ dấu tiếng Việt; không khớp chính xác thì so lần 2 sau khi bỏ dấu cả hai phía; vẫn không khớp thì so TIỀN TỐ, và anchor `%xx` được giải mã). Tiêu đề thụt lề bao nhiêu cũng được. Link không nằm dưới con trỏ mà dòng chỉ có 1 link thì vẫn nhảy.  Nhảy xong TỰ VỀ NORMAL (double-click không để lại Visual mode). Lệnh: `:MdLink`.  (`:MdSyn` = soi nhóm syntax/màu dưới con trỏ) (FOLD của .md xem mục ▶ FOLDING)')
     call add(l:L, '  • `noautoread` — KHÔNG tự nạp lại file khi file đổi trên đĩa (NFS lệch giờ làm Vim tưởng file đổi liên tục -> tự reload, MẤT dòng chưa ghi, con trỏ nhảy).  Muốn nạp lại: `:e` (hoặc `:e!`). `FileChangedShell` chặn nạp lại nếu buffer còn thay đổi chưa ghi.')
     call add(l:L, '  • SWAP FILE: vẫn bật (lưới an toàn cho auto-save), nhưng dồn về `~/.vim/swp/` — không rải *.swp trong cây source')
@@ -6775,7 +6784,7 @@ function! s:VimrcManualContent() abort
 
     call add(l:L, '▶ SIDE PANEL — WinList (mặc định BẬT, toggle RIÊNG từng tab) + NERDTree (on demand)')
     call add(l:L, '  • STATUSLINE của panel WinList: (v7.235) có nhãn `[winlist]` ngay trước `Tabs …`; (v7.308) thêm tổng số file; (v7.310) RÚT GỌN còn đúng `[winlist] x files x tabs` — x đầu = TỔNG số file đang mở (mọi tab/split, bỏ WinList/NERDTree/terminal), x sau = TỔNG số tab (`tabpagenr("$")`); KHÔNG còn danh sách Tabs và vị trí tab/total. Phân biệt với statusline panel terminal (`【termlist】 n:mới · r:đổi tên · d:đóng · q:ẩn`).')
-    call add(l:L, '  • Độ rộng (v7.153): NERDTree | WinList | code là BA CỘT RIÊNG. WinList mặc định `g:winlist_width = 36` (v7.307 đổi từ 50 -> 36) (15..60 = `g:winlist_min_width`..`g:winlist_max_width`, <= nửa màn hình); NERDTree luôn `g:NERDTreeWinSize = 78` (<= columns-20). `s:ColumnWidth()` = cỡ WinList, `s:NERDTreeColumnWidth()` = cỡ NERDTree. `s:WinListEnforceWidth()` CHỈ quản WinList, không bao giờ resize NERDTree -> kéo cột nào cũng không bị giành nhau.')
+    call add(l:L, '  • Độ rộng (v7.153): NERDTree | WinList | code là BA CỘT RIÊNG. WinList mặc định `g:winlist_width = 50` (v7.307 đổi 50 -> 36, v7.356 đổi lại 36 -> 50) (15..60 = `g:winlist_min_width`..`g:winlist_max_width`, <= nửa màn hình); NERDTree luôn `g:NERDTreeWinSize = 78` (<= columns-20). `s:ColumnWidth()` = cỡ WinList, `s:NERDTreeColumnWidth()` = cỡ NERDTree. `s:WinListEnforceWidth()` CHỈ quản WinList, không bao giờ resize NERDTree -> kéo cột nào cũng không bị giành nhau.')
     call add(l:L, '  • REFRESH (v7.156): panel CHỈ dựng lại khi con trỏ ở CỬA SỔ CODE — `s:RefreshPanelsSoon()` gọi cả WinList và `:NERDTreeRefreshRoot`, tối đa 1 lần/300ms. Đứng ở panel (đang kéo vạch chia) thì không refresh. Header dài hơn bề ngang được CẮT BỚT, không wrap.')
     call add(l:L, '  • TRẠNG THÁI FILE CẬP NHẬT TỨC THÌ (v7.221): `TextChanged`, `TextChangedI`, `InsertLeave` -> `s:WinListStatusSoon()` hẹn 120ms (`g:winlist_status_ms`) rồi `WinListRefreshStatus()` CHỈ dựng lại nội dung panel (không đụng bề ngang, không refresh NERDTree, không đổi cửa sổ). Nội dung y hệt thì BỎ QUA (so `b:winlist_rendered`) nên không nháy, không tốn CPU.')
     call add(l:L, '  • DẤU `[+]` HIỆN NGAY KHI ĐANG INSERT (v7.224): `TextChangedI` -> `s:WinListPatchInInsert()` hẹn `g:winlist_patch_insert_ms` (mặc định 250ms, dài hơn 120ms vì đường này dựng lại cả danh sách) rồi ghi THẲNG vào buffer panel bằng `setbufline()` — KHÔNG `wincmd` sang panel, nên không cắt phiên gõ, con trỏ không nhảy, không đụng bề ngang/NERDTree. Chỉ ghi những dòng thật sự khác, và chỉ khi số dòng panel không đổi (mở/đóng buffer thì để đường refresh đầy đủ lo). Visual/Select/Replace vẫn hoãn tới `InsertLeave`; Vim < 8.1 (không có `setbufline()`) cũng giữ hành vi cũ. Tắt hẳn: `let g:winlist_patch_insert = 0`; đổi nhịp: `let g:winlist_patch_insert_ms = 400`.')
