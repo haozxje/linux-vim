@@ -1,6 +1,6 @@
 " ╔══════════════════════════════════════════════════════════════════════════╗
 " ║  Author   : haozxje                                                      ║
-" ║  Version  : 7.358                                                        ║
+" ║  Version  : 7.359                                                        ║
 " ║  Modified : 2026-12-28                                                   ║
 " ║  Desc     : Personal GVIM configuration — themes, keymaps, WinList       ║
 " ║             (always-on) + on-demand NERDTree, statusline with            ║
@@ -1409,15 +1409,20 @@ let s:haoz_tag        = 'haozxje'
 let s:haoz_tag_legacy = ['haoz']
 
 function! s:HaozTagText() abort
-    return '[' . s:haoz_tag . '-' . HaozTimestamp() . '] '
+    " (v7.359) format mới theo yêu cầu bạn haozxje 2026-12-28: [haozxje][YYYYMMDD]
+    " (bỏ phần giờ HHMM; ngày lấy từ strftime('%Y%m%d')).
+    return '[' . s:haoz_tag . '][' . strftime('%Y%m%d') . '] '
 endfunction
 
 function! s:HaozTagPattern(cl) abort
     let l:names   = [s:haoz_tag] + s:haoz_tag_legacy
     let l:alt     = join(map(copy(l:names), 'escape(v:val, "/\\.*$^~[]")'), '\|')
+    " (v7.359) nhận CẢ format mới `[haozxje][YYYYMMDD]` lẫn format cũ
+    " (`[haozxje-YYYYMMDD-HHMM]`, `[haoz-YYYYMMDD-HHMM]`, `haoz: [YYYYMMDD-HHMM]`).
+    let l:plain   = '\[\%(' . l:alt . '\)\]\s*\[\d\{8\}\]'
     let l:bracket = '\[\%(' . l:alt . '\)-\d\{8}-\d\{4\}\]'
     let l:colon   = '\%(' . l:alt . '\):\%(\s*\[\d\{8}-\d\{4}\]\)\?'
-    return escape(a:cl, '/\.*$^~[]') . '\s*\%(' . l:bracket . '\|' . l:colon . '\)'
+    return escape(a:cl, '/\.*$^~[]') . '\s*\%(' . l:plain . '\|' . l:bracket . '\|' . l:colon . '\)'
 endfunction
 
 function! ToggleCommentSyntaxHaoz() abort
@@ -6639,7 +6644,7 @@ function! s:VimrcManualContent() abort
     call add(l:L, '▶ COMMENT SYSTEM')
     call add(l:L, '  • `cc`        Toggle comment on line (Normal) / range (Visual)')
     call add(l:L, '  • `hh`        Toggle trailing haozxje tag at end of line')
-    call add(l:L, '  • `ch`        Toggle leading haozxje tag at start of code Tag luôn kèm timestamp: `[haozxje-YYYYMMDD-HHMM] <lý do>` (leader auto-detected per filetype: // # % " ; >)')
+    call add(l:L, '  • `ch`        Toggle leading haozxje tag at start of code — tag có ngày: `[haozxje][YYYYMMDD] <lý do>` (v7.359; format cũ `[haozxje-YYYYMMDD-HHMM]` / `[haoz-…]` / `haoz: [YYYYMMDD-HHMM]` vẫn được nhận khi gỡ tag). Leader auto-detected per filetype: // # % " ; >')
     call add(l:L, '')
 
     call add(l:L, '▶ SENTENCE INSERT  (GVim: dd / dm)')
@@ -6717,6 +6722,7 @@ function! s:VimrcManualContent() abort
     call add(l:L, '  • (v7.356) ĐỔI BỀ NGANG WINLIST 36 -> 50 CỘT (bạn haozxje yêu cầu 2026-12-28: "đổi thành size 50"): `let g:winlist_width = 50` (dòng 2750; vẫn trong khoảng 15..60 = `g:winlist_min_width`..`g:winlist_max_width` và <= nửa màn hình). Không đổi code nào khác — `s:ColumnWidth()`, `s:WinListEnforceWidth()`, `WinListFixWidth()` đều đọc `g:winlist_width`. Ép ngay trong phiên: `:let g:winlist_width = 50` rồi `<leader>W` (`:WinListFix`).')
     call add(l:L, '  • (v7.357) MÀU ĐƯỜNG DẪN TRONG WINLIST = XANH BIỂN (bạn haozxje yêu cầu 2026-12-28: "đổi màu path của file thành màu xanh biển"): `WinListPath` trong `WinListSetupHighlight()` đổi từ xám `#7a8a9a` (ctermfg 66) -> xanh biển `#61afef` (ctermfg 75, gui=NONE), đúng tông `blue` của `colors/haoz.vim` (dùng chung với mdCodePath / Function / WinListHeader). Áp cho dòng heading thư mục (bắt đầu bằng `…`, `/`, `~`) và cả phần wrap của nó (cùng một dòng buffer). `ColorScheme` gọi lại `WinListSetupHighlight()` nên không bị colorscheme đè.')
     call add(l:L, '  • (v7.358) TẮT HIGHLIGHT DÒNG ĐƯỜNG DẪN TRONG WINLIST (bạn haozxje yêu cầu 2026-12-28: "đừng highlight path được không, highlight file hiện tại là đẹp rồi"): bỏ `cursorline` của panel WinList -> `setlocal nocursorline` ở cả 2 chỗ: autocmd `FileType winlist` và `s:SetupWinListWindow()`. Dòng heading đường dẫn (và dòng con trỏ khi đứng trong panel) không còn thanh nền `#001933` của `CursorLine`; chữ heading vẫn xanh biển `WinListPath`; file đang active vẫn tô nền xanh `#003366` (`WinListActive`) như cũ.')
+    call add(l:L, '  • (v7.359) ĐỔI FORMAT TAG HAOZXJE (bạn haozxje yêu cầu 2026-12-28: "đổi format cho tao thành [haozxje][YYYYMMDD]"): `s:HaozTagText()` trả `[haozxje][YYYYMMDD] ` (strftime ''%Y%m%d'', bỏ giờ HHMM) thay vì `[haozxje-YYYYMMDD-HHMM] `. `s:HaozTagPattern()` thêm nhánh `l:plain = \[\%(haozxje\|haoz\)\]\s*\[\d\{8\}\]` đứng ĐẦU danh sách để `hh`/`ch` gỡ được tag format mới, đồng thời vẫn nhận các format cũ (`[haozxje-YYYYMMDD-HHMM]`, `[haoz-…]`, `haoz: [YYYYMMDD-HHMM]`). Không đổi phím hay hành vi gì khác — `hh` = cuối dòng, `ch` = đầu code, `cc` = comment thường.')
     call add(l:L, '  • THEO LINK NỘI BỘ: đặt con trỏ lên `[text](#anchor)` (bảng Contents) rồi `<C-]>` hoặc DOUBLE-CLICK -> nhảy tới tiêu đề có slug khớp (GitHub-style, giữ dấu tiếng Việt; không khớp chính xác thì so lần 2 sau khi bỏ dấu cả hai phía; vẫn không khớp thì so TIỀN TỐ, và anchor `%xx` được giải mã). Tiêu đề thụt lề bao nhiêu cũng được. Link không nằm dưới con trỏ mà dòng chỉ có 1 link thì vẫn nhảy.  Nhảy xong TỰ VỀ NORMAL (double-click không để lại Visual mode). Lệnh: `:MdLink`.  (`:MdSyn` = soi nhóm syntax/màu dưới con trỏ) (FOLD của .md xem mục ▶ FOLDING)')
     call add(l:L, '  • `noautoread` — KHÔNG tự nạp lại file khi file đổi trên đĩa (NFS lệch giờ làm Vim tưởng file đổi liên tục -> tự reload, MẤT dòng chưa ghi, con trỏ nhảy).  Muốn nạp lại: `:e` (hoặc `:e!`). `FileChangedShell` chặn nạp lại nếu buffer còn thay đổi chưa ghi.')
     call add(l:L, '  • SWAP FILE: vẫn bật (lưới an toàn cho auto-save), nhưng dồn về `~/.vim/swp/` — không rải *.swp trong cây source')
