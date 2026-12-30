@@ -1,16 +1,21 @@
 " ╔══════════════════════════════════════════════════════════════════════════╗
 " ║  Author   : haozxje                                                      ║
-" ║  Version  : 7.363                                                        ║
+" ║  Version  : 7.364                                                        ║
 " ║  Modified : 2026-12-30                                                   ║
 " ║  Desc     : Personal GVIM configuration — themes, keymaps, WinList       ║
 " ║             (always-on) + on-demand NERDTree, statusline with            ║
-" ║             [CL:TL], panel-aware tab label & window title, diff,         ║
+" ║             [TL], panel-aware tab label & window title, diff,            ║
 " ║             folding, auto-save, quick replace/delete, mark highlight.    ║
 " ║             v7.361: bản Windows (Win32) — giữ nguyên hành vi bản Linux. ║
 " ║             v7.362: HaozRunPs() public (dùng chung với _gvimrc).         ║
 " ║             v7.363: GỘP 1 bản dùng chung Windows + Linux:                ║
 " ║               ~/.vimrc + ~/.gvimrc + ~/.vim/ trên CẢ HAI máy;            ║
 " ║               trên Win32 tự thêm ~/.vim vào 'runtimepath'.               ║
+" ║             v7.364: statusline bỏ dòng hiện tại (chỉ còn tổng `%L`);     ║
+" ║               WinListPath nhận cả path ổ đĩa `C:\…`; md.vim nhận note    ║
+" ║               text thuần mở đầu bằng số (`1 …`); :R/:D highlight bằng    ║
+" ║               matchaddpos (không phụ thuộc hlsearch); lăn chuột terminal ║
+" ║               trên Windows mặc định chế độ 2 (chỉ về Job khi tới đáy).   ║
 " ╚══════════════════════════════════════════════════════════════════════════╝
 
 " (v7.363) LAYOUT CHUNG: Windows chỉ tự thêm ~/vimfiles vào 'runtimepath',
@@ -1310,9 +1315,12 @@ if filereadable(s:haoz_self)
 endif
 unlet! s:haoz_self
 
-" MỘT khối duy nhất: [<dòng>:<tổng>-<thụt>-<syntax>-<version>]
+" MỘT khối duy nhất: [<tổng>-<thụt>-<syntax>-<version>]
 " (v7.229 — trước đây là 4 khối rời sát nhau; nay gộp 1 cặp ngoặc, các mục
 " cách nhau bằng dấu `-`; số dòng/tổng chỉ in SỐ, không ghi `CL`/`TL`).
+" (v7.364) BỎ số dòng hiện tại (`%l`), chỉ còn TỔNG số dòng (`%L`) — bạn
+" haozxje yêu cầu 2026-12-30: "lược bỏ phần line hiện tại đi, chỉ cần total
+" line là đủ".
 " `HaozSLBlock()` chỉ để bỏ 2 ngoặc vuông của khối thụt / khối syntax, vì hai
 " hàm đó vẫn trả về dạng `[4sp]` `[vim]` cho chỗ khác dùng (`:echo
 " StatusIndent()`, các panel…).
@@ -1357,7 +1365,7 @@ augroup END
 
 " v7.236: khối `[...]` đứng TRƯỚC tên file (đồng bộ với `[winlist] Tabs …` của
 " panel WinList và `【termlist】 …` của panel terminal), không còn căn phải.
-set statusline=\ [%l:%L-%{HaozSLBlock(StatusIndent())}-%{HaozSLBlock(StatusFiletype())}-%{g:haoz_vimrc_version}]\ %{HaozSLName()}
+set statusline=\ [%L-%{HaozSLBlock(StatusIndent())}-%{HaozSLBlock(StatusFiletype())}-%{g:haoz_vimrc_version}]\ %{HaozSLName()}
 set statusline+=%=
 
 " Statusline: dùng CHUNG s:DetectIndentInfo() với autoindent nên hai nơi không
@@ -1949,7 +1957,7 @@ nnoremap <C-a> ggVG
 "   Normal/Insert vẫn vào V.
 xnoremap <C-a> <Esc>ggVG
 xnoremap <C-l> <Esc>gv
-nnoremap <silent> <S-l> :nohlsearch<CR>
+nnoremap <silent> <S-l> :call HaozQuickClear()<CR>
 nnoremap <C-l> V
 inoremap <C-l> <Esc>V
 
@@ -3672,7 +3680,8 @@ function! WinListApplySyntax() abort
     " Khai báo SAU WinListSpecial để thắng (WinListSpecial cũng khớp `[1]`).
     syntax match WinListTab        /^\s\+\zs\[\d\+\]/
     " (v7.308) heading thư mục nằm CỘT 0 (trên các file của nó)
-    syntax match WinListPath       /^[…\/~].*/
+    " (v7.364) nhận cả đường dẫn Windows: ổ đĩa `C:\…`, UNC `\\server\…`
+    syntax match WinListPath       /^\%(…\|[\/~]\|[A-Za-z]:[\/\\]\|\\\\\)\.*/
     " Tên TERMINAL trong WinList = hồng sakura (thay cho màu xám/trắng mặc định).
     " Khai báo SAU các rule trên để thắng ở cùng cột bắt đầu; dòng đang active
     " dùng nhóm riêng để vẫn giữ nền xanh của WinListActive.
@@ -6334,6 +6343,36 @@ augroup HaozSessionAuto
     autocmd VimEnter * call timer_start(get(g:, 'session_auto_arm_ms', 1500), {-> s:SessionAutoArm()})
 augroup END
 
+" ── HIGHLIGHT THAY ĐỔI CỦA :R/:D (v7.364) ──────────────────────────────────
+" Trước đây chỉ dựa vào hlsearch + @/: trên Vim 9.2 (gvim Windows) đặt @/
+" trong script không tự vẽ lại highlight ngay -> thấy như "mất highlight".
+" Giờ chồng thêm matchaddpos('Search', <các dòng đã đổi>) — hiện NGAY, độc
+" lập hlsearch; <S-l> (HaozQuickClear) xoá cả match lẫn nohlsearch.
+let s:quick_mark_ids = []
+
+function! s:QuickMarkClear() abort
+    for l:id in s:quick_mark_ids
+        silent! call matchdelete(l:id)
+    endfor
+    let s:quick_mark_ids = []
+endfunction
+
+function! s:QuickMarkLines(lines) abort
+    call s:QuickMarkClear()
+    if empty(a:lines)
+        return
+    endif
+    let l:id = matchaddpos('Search', a:lines)
+    if l:id != -1
+        call add(s:quick_mark_ids, l:id)
+    endif
+endfunction
+
+function! HaozQuickClear() abort
+    call s:QuickMarkClear()
+    nohlsearch
+endfunction
+
 function! QuickReplace(args) abort
     let l:idx         = -1
     let l:search_from = 0
@@ -6366,16 +6405,20 @@ function! QuickReplace(args) abort
     let l:escaped_new = escape(l:new, '\/&~')
 
     let l:count = 0
+    let l:affected_lnum = []
     let l:lnum  = 1
     while l:lnum <= line('$')
         let l:line = getline(l:lnum)
         let l:pos  = 0
+        let l:hit  = 0
         while 1
             let l:found = stridx(l:line, l:old, l:pos)
             if l:found == -1 | break | endif
             let l:count += 1
+            let l:hit    = 1
             let l:pos    = l:found + max([1, len(l:old)])
         endwhile
+        if l:hit | call add(l:affected_lnum, l:lnum) | endif
         let l:lnum += 1
     endwhile
 
@@ -6388,6 +6431,7 @@ function! QuickReplace(args) abort
 
     set hlsearch
     let @/ = '\V\C' . escape(l:new, '\/')
+    call s:QuickMarkLines(l:affected_lnum)
 
     echo printf("Replaced %d occurrence%s: [%s] -> [%s]  (Press <S-l> to clear)",
         \ l:count,
@@ -6447,6 +6491,7 @@ function! QuickDelete(args) abort
 
     set hlsearch
     let @/ = '\%(' . l:linepattern . '\).*'
+    call s:QuickMarkLines(l:affected_lnum)
 
     echo printf("Deleted %d occurrence%s: [%s]  (Press <S-l> to clear)",
         \ l:count,
@@ -6456,7 +6501,7 @@ endfunction
 
 command! -nargs=+ D call QuickDelete(<q-args>)
 
-nnoremap <S-l> :nohlsearch<CR>
+nnoremap <S-l> :call HaozQuickClear()<CR>
 
 function! s:MarkedHighlights() abort
     silent! highlight default MarkedWord guibg=#7a333d guifg=NONE gui=NONE ctermbg=95 ctermfg=NONE
@@ -6757,7 +6802,7 @@ function! s:VimrcManualContent() abort
 
     call add(l:L, '▶ STATUSLINE')
     call add(l:L, '  • BUFFER CHƯA CÓ TÊN hiện `[<thư mục hiện tại> - No Name]` (v7.273): mở `gvim` không tham số hay `:tabnew` thì phần tên file KHÔNG còn là `[No Name]` trơ trọi mà là `[~/VDP - No Name]` — thư mục đang làm việc của gvim, `~` thay cho $HOME (hàm `HaozSLName()`; có tên file thì vẫn in FULL PATH y như `%F`). Thư mục được CACHE `s:sl_dir`, làm mới ở VimEnter/BufEnter/TabEnter/WinEnter + `DirChanged` nên statusline không gọi `getcwd()` mỗi lần vẽ. Chỉ đổi phần TÊN FILE; nhãn TAB vẫn là `[No Name]`.')
-    call add(l:L, '  • Bố cục (v7.236): khối `[<dòng>:<tổng>-thụt-syntax-version]` đứng TRƯỚC tên file — `[12:431-4sp-vim-V7.236] ~/.vimrc` — đồng bộ với `[winlist] Tabs …` và `【termlist】 …`; số đầu = dòng hiện tại / tổng số dòng (KHÔNG còn ghi `CL`/`TL`, v7.229)')
+    call add(l:L, '  • Bố cục (v7.236, v7.364 bỏ dòng hiện tại): khối `[<tổng>-thụt-syntax-version]` đứng TRƯỚC tên file — `[431-4sp-vim-V7.364] ~/.vimrc` — đồng bộ với `[winlist] Tabs …` và `【termlist】 …`; số đầu = TỔNG số dòng (`%L`); đã bỏ số dòng hiện tại `%l` theo yêu cầu bạn haozxje 2026-12-30 (KHÔNG ghi `CL`/`TL`, v7.229)')
     call add(l:L, '  • Thứ tự BỐN mục trong MỘT cặp ngoặc, cách nhau bằng dấu `-` (v7.229): `[12:431-4sp-systemverilog-V7.54]` — trước đây là 4 khối rời sát nhau `[CL12:TL431][4sp][systemverilog][V7.54]`')
     call add(l:L, '  • Mục 2 `<indent>` — dò từ NỘI DUNG buffer: `4sp` = thụt 4 cột bằng dấu cách, `8tb` = thụt bằng TAB, `mix` = trộn cả hai (mỗi loại >= 10% số dòng có thụt). Khuôn: `<cỡ><tb|sp>`')
     call add(l:L, '  • AUTO-DETECT INDENT (kiểu VSCode): mở file là quét tối đa `g:haoz_autoindent_maxlines` dòng MỘT LẦN (v7.303: mặc định 1000, trước là 5000 — quét trải đều cả file bằng stride nên 1000 mẫu vẫn phủ toàn file mà nhanh gấp ~5 lần), tự đặt `expandtab`/`noexpandtab` + `tabstop`/ `shiftwidth`/`softtabstop` theo file.  Bỏ qua file md và file không tên (md: `s:MdBufferDefaults()` điền sẵn `b:haoz_indent_unit=4` từ v7.303 -> statusline không phải quét 5000 dòng sau mỗi lần sửa).  Tắt: `let g:haoz_autoindent = 0`; đổi số dòng quét: `let g:haoz_autoindent_maxlines = 800`.  Không chạy lại khi gõ.')
@@ -6805,6 +6850,7 @@ function! s:VimrcManualContent() abort
     call add(l:L, '  • `*.md` mang ft `md`, KHÔNG gọi `md#setup()` (7 phím leader `\= \- \l \x \t \z \p` của plugin đã bỏ; chỉ giữ fold + lệnh)')
     call add(l:L, '  • FTPPLUGIN md ĐÃ TẮT: đầu file `~/.vim/ftplugin/md.vim` có công tắc `g:md_ftplugin_enable` (mặc định 0 -> `finish` ngay). Buffer .md CHỈ còn syntax tô màu + fold/nowrap của vimrc. Bật lại toàn bộ tính năng md: `let g:md_ftplugin_enable = 1`. → plugin `hughbien/md-vim`; bản riêng của haozxje CHỈ 2 file: `~/.vim/syntax/md.vim` + `~/.vim/ftplugin/md.vim` (repo KHÔNG có autoload/ — md#setup nằm ngay trong ftplugin). Ngôn ngữ trong fence: `g:md_fenced_languages` (sv, v, c, …) Bản riêng: chữ thường TRẮNG; **đậm**/*nghiêng* đổi sang REGION nên tô được cả khi xuống dòng; dòng thụt 4 space VẪN có syntax (tắt: `let g:md_indent_is_code = 0`); mục list chia 3 cấp màu theo độ thụt (0-3 / 4-7 / >=8 space). `code` chứa `/` (đường dẫn) = XANH BIỂN; dấu ``` mở/đóng fence = CAM (không nền).  NỀN XÁM `g:md_fence_bg` có cạnh TRÁI = lề NHỎ NHẤT của khối (các dòng THẲNG CỘT) và chạy tới HẾT DÒNG; cạnh phải cũng thẳng hàng nên thành hình chữ nhật.  Mặc định `#363636` = đúng màu `highlight CursorLine` trong vimrc. Cạnh phải thẳng hàng nhờ formatter đệm space cuối dòng trong fence (`let g:md_fence_pad = 0` để tắt; `g:md_fence_bg = ''NONE''` để tắt hẳn nền).  Chữ có màu riêng vẫn giữ màu. Nền do ftplugin/md.vim vẽ bằng matchaddpos (`s:FenceBgApply`), KHÔNG bằng syntax: `syn keyword` đứng đầu dòng luôn thắng syn match/region nên tô nền bằng syntax thì dòng mở đầu bằng bit/if/constraint/end bị mất nền. BẢNG markdown cũng được tô nền y như khối ``` (`g:md_table_bg = 0` để tắt); dòng phân cách `| --- |` màu XANH BIỂN giống path (mdTableHead). Phím: CHỈ `za` (toggle fold hiện tại) + `zo` (toggle tất cả) FORMAT: TẮT HẾT.  Không tự format khi mở/sửa/ghi file, và `:MdFormatTable` cũng đã tắt (chỉ báo "disabled").  Chỉ còn SYNTAX tô màu.  Nếu thật sự cần: `:MdFormat` (format cả file) hoặc bật tự format bằng `let g:md_autoformat = 1`. `indentexpr` giữ lề mục con; `<Tab>` (sw=4) để lùi thêm 1 cấp. (Code căn bảng vẫn còn nguyên trong ftplugin, nhưng KHÔNG chạy ở đâu cả vì format đã tắt — bật lại bằng g:md_autoformat=1 hoặc gọi :MdFormat.)')
     call add(l:L, '  • (v7.301) NOTE TEXT THUẦN (khuôn 2026-12-15, README §16): note mở đầu bằng dòng "0 Contents" được syntax/md.vim tô theo chế độ text thuần — đề mục số+space (1 / 1.1 / 1.1.1, thụt (cấp-1)*4), vùng 0 Contents, bullet "- " (đỏ/vàng/cyan theo thụt 4-7 / 8-11 / >=12), bảng text thẳng cột + dòng kẻ "-+-", `[image: …]`, link "(http…)", dòng "---". Code = dòng thụt sâu hơn: chữ trắng thường (không fence, không tô theo ngôn ngữ). Note markdown cũ (đầu file "# Contents") vẫn tô đúng như trước. Ép chế độ: `let g:md_plain_text = 0` (markdown) / `1` (text thuần).')
+    call add(l:L, '  • (v7.364) md.vim CHẾ ĐỘ TEXT THUẦN NHẬN THÊM NOTE MỞ ĐẦU BẰNG SỐ: ngoài dòng "0 Contents", nếu dòng 1 dạng "1 …" / "1.1 …" (`^\s*\d\+\(\.\d\+\)*\s\+\S` và không bắt đầu bằng `#`) cũng vào chế độ text thuần — bạn haozxje báo 2026-12-30 file Notes.md mở đầu "1 Weekly Task" trên Windows bị tô trắng. Muốn ép markdown: `let g:md_plain_text = 0`.')
     call add(l:L, '  • (v7.302) TỰ ĐỘNG LƯU SESSION (bạn haozxje yêu cầu 2026-12-15): autocmd `HaozSessionAuto` trên `TabNew,TabClosed,WinNew,BufReadPost,BufNewFile` (+ `WinClosed` nếu Vim có) gọi `s:SessionAutoSchedule()` — debounce `g:session_auto_delay` (1200 ms), timer gọi `s:SessionAutoTick()` -> `s:SessionSnapshot()` -> so chuỗi chuẩn hoá `s:SessionSig(tabs)` (chỉ path+name theo thứ tự + dir của từng tab; BỎ active/w/h/nr — đổi focus hay WinList sync lệch width không sinh file) với `s:session_auto_sig`; trùng thì bỏ, khác thì `s:WriteSession(data, ''auto'', 1)` (im lặng) -> `session-auto-<stamp>.json`. Kèm sửa lỗi cũ `s:CollectLayoutLeaves()`/`s:PruneLayout()`: `winlayout()` trả dạng LỒNG `[''row'', [con, con…]]` — bản cũ duyệt `node[1:]` nên so List với ''leaf'' nổ E691 trên Vim mới và bỏ sót cửa sổ khi chia nhánh; nay duyệt đúng list con (bỏ cả cửa sổ terminal khi xét hướng chia). `s:PruneSessions()` giờ xoá `session-auto-*` cũ nhất trước khi chạm `g:session_max = 20`, hết auto mới xoá file cũ nhất nói chung. `s:RestoreSession()` thành wrapper: bật `s:session_restoring`, huỷ timer, gọi `s:RestoreSessionInner()`, trong `finally` tắt cờ + ghi `s:session_auto_sig` theo trạng thái vừa khôi phục. `s:SaveSession()` lưu tay xong cũng cập nhật `s:session_auto_sig` để auto không ghi trùng. Công tắc: `g:session_auto` (1), `g:session_auto_delay` (1200), `g:session_auto_label` (''auto''), `g:session_auto_arm_ms` (1500).')
     call add(l:L, '  • (v7.303) TỐI ƯU HIỆU NĂNG FILE LỚN (bạn haozxje yêu cầu 2026-12-15, giữ nguyên mọi tính năng): (1) `s:MdBufferDefaults()` điền sẵn `b:haoz_indent_unit=4 / tabs=0 / mixed=0` -> `StatusIndent()` không còn gọi `s:DetectIndentInfo()` quét ~5000 dòng sau MỖI lần sửa note md (đo trên file 35k dòng, máy nhanh: 111ms -> 0.03ms/lần). (2) `g:haoz_autoindent_maxlines` mặc định 5000 -> 1000 (vẫn quét trải đều cả file bằng stride). (3) `syntax/md.vim` chế độ text thuần bỏ `syn region mdToc` (bullet TOC dùng chung `mdListItem..3` theo thụt, số vàng `mdTocNum` toàn cục), `syn sync minlines=1 maxlines=10` thay 120/360 -> không quét ngược 120 dòng mỗi lần vẽ lại; chế độ markdown cũ giữ nguyên. (4) autosave file lớn: `s:AutoSaveIsBig()` (>= `g:autosave_big_bytes` 1MB hoặc >= `g:autosave_big_lines` 5000 dòng) -> các event InsertLeave/BufLeave/WinLeave/TabLeave/FocusLost/CursorHold chỉ HẸN giờ `g:autosave_big_delay` (1500ms, mỗi buffer 1 timer trong `s:autosave_big_timers`), TextChanged cũng hẹn `big_delay`, `VimLeavePre` ghi nốt mọi buffer lớn đang chờ; tắt tối ưu: big_bytes=0 + big_lines=0. (5) `s:HaozIndentLineRefresh()` bỏ qua `IndentLinesReset` khi cửa sổ đã có vạch và shiftwidth không đổi. Kết quả đo local (Vim 9.1, file USB3 35k dòng): StatusIndent 111ms -> 0.03ms; syntax ~6ms -> ~2ms mỗi màn hình.')
     call add(l:L, '  • (v7.304) KHỐI CODE ``` … ``` TRONG NOTE TEXT THUẦN (bạn haozxje yêu cầu 2026-12-15: "md block, chỉ cho code thôi"): `syntax/md.vim` — khối FENCE (`syn region mdPreCode matchgroup=mdFence`) + include theo ngôn ngữ được đưa ra NGOÀI nhánh markdown để DÙNG CHUNG cả 2 chế độ. Chế độ text thuần (`0 Contents`) nay tô được khối ```[ngôn ngữ] … ```: dòng mở/đóng CAM, bên trong theo cluster ngôn ngữ (`g:md_fenced_languages`) hoặc `mdPreCode` trắng nếu không ghi tên. Sync trong chế độ text thuần chọn động: `search(''```'', ''nw'') > 0` -> minlines=120 maxlines=360 (như markdown), không có fence -> minlines=1 maxlines=10 (giữ hiệu năng v7.303). `plain_md_check.py` bỏ qua nội dung trong khối ``` và kiểm fence thụt cột nội dung, closing khớp thụt, fence chưa đóng; `style/plain_md_style.md` 2.7, `plain_md_sample.md`, README §16.6 + checklist, `temp/vault2txt.py` (giữ lại fence + tên ngôn ngữ khi convert; fence toàn bảng markdown vẫn thành bảng text như cũ) đã cập nhật.')
@@ -6860,6 +6906,7 @@ function! s:VimrcManualContent() abort
     call add(l:L, '  • (v7.355) FIX gf MỞ TRÙNG FILE -> WINLIST LIỆT KÊ 1 FILE 2 DÒNG (bạn haozxje + ảnh: sau khi gf, WinList hiện `[1] jtag_force_password_323609948.log` VÀ `[2] jtag_force_password_323609948.log` — cùng tên, cùng heading đường dẫn, 2 số tab khác nhau): do gf so khớp file ĐANG MỞ bằng chuỗi thô (`simplify(fnamemodify(name, ":p"))`) nên buffer mở bằng tên tương đối/symlink/.. không được nhận ra -> `:tabedit` mở thêm tab/buffer trùng cho cùng file. Vá: thêm `s:NormPath()` + `s:NormPathCached()` (expand + `fnamemodify(":p")` + `simplify` + `resolve()` symlink + bỏ `/` cuối, cache) dùng ở `s:ResolvePath()`, `s:BufNrForPath()` (khớp đường dẫn thật, ưu tiên buffer loaded), `WinListBuildAllTabLines()` (gom nhóm + nhận diện trùng theo dir/file đã chuẩn hoá: cùng file chỉ hiện MỘT entry, bản trùng đang ACTIVE thì thay chỗ bản cũ), `s:WinListTotalFiles()`; `s:JumpToBuf()` ưu tiên TAB HIỆN TẠI trước rồi mới quét các tab khác. (Bản v7.354 thử đoán sai thành layout ngang nên đã GỠ HẲN — WinList rộng là do bạn tự kéo vạch chia, không phải lỗi.)')
     call add(l:L, '  • (v7.356) ĐỔI BỀ NGANG WINLIST 36 -> 50 CỘT (bạn haozxje yêu cầu 2026-12-28: "đổi thành size 50"): `let g:winlist_width = 50` (dòng 2750; vẫn trong khoảng 15..60 = `g:winlist_min_width`..`g:winlist_max_width` và <= nửa màn hình). Không đổi code nào khác — `s:ColumnWidth()`, `s:WinListEnforceWidth()`, `WinListFixWidth()` đều đọc `g:winlist_width`. Ép ngay trong phiên: `:let g:winlist_width = 50` rồi `<leader>W` (`:WinListFix`).')
     call add(l:L, '  • (v7.357) MÀU ĐƯỜNG DẪN TRONG WINLIST = XANH BIỂN (bạn haozxje yêu cầu 2026-12-28: "đổi màu path của file thành màu xanh biển"): `WinListPath` trong `WinListSetupHighlight()` đổi từ xám `#7a8a9a` (ctermfg 66) -> xanh biển `#61afef` (ctermfg 75, gui=NONE), đúng tông `blue` của `colors/haoz.vim` (dùng chung với mdCodePath / Function / WinListHeader). Áp cho dòng heading thư mục (bắt đầu bằng `…`, `/`, `~`) và cả phần wrap của nó (cùng một dòng buffer). `ColorScheme` gọi lại `WinListSetupHighlight()` nên không bị colorscheme đè.')
+    call add(l:L, '  • (v7.364) [Windows] `WinListPath` nhận cả đường dẫn ổ đĩa `C:\…` và UNC `\\server\…`: regex cũ chỉ khớp `/`, `~`, `…` nên path trên Windows bị tô TRẮNG thay vì xanh biển. Regex mới: `^\%(…\|[\/~]\|[A-Za-z]:[\/\\]\|\\\\\)\.*`.')
     call add(l:L, '  • (v7.358) TẮT HIGHLIGHT DÒNG ĐƯỜNG DẪN TRONG WINLIST (bạn haozxje yêu cầu 2026-12-28: "đừng highlight path được không, highlight file hiện tại là đẹp rồi"): bỏ `cursorline` của panel WinList -> `setlocal nocursorline` ở cả 2 chỗ: autocmd `FileType winlist` và `s:SetupWinListWindow()`. Dòng heading đường dẫn (và dòng con trỏ khi đứng trong panel) không còn thanh nền `#001933` của `CursorLine`; chữ heading vẫn xanh biển `WinListPath`; file đang active vẫn tô nền xanh `#003366` (`WinListActive`) như cũ.')
     call add(l:L, '  • (v7.359) ĐỔI FORMAT TAG HAOZXJE (bạn haozxje yêu cầu 2026-12-28: "đổi format cho tao thành [haozxje][YYYYMMDD]"): `s:HaozTagText()` trả `[haozxje][YYYYMMDD] ` (strftime ''%Y%m%d'', bỏ giờ HHMM) thay vì `[haozxje-YYYYMMDD-HHMM] `. `s:HaozTagPattern()` thêm nhánh `l:plain = \[\%(haozxje\|haoz\)\]\s*\[\d\{8\}\]` đứng ĐẦU danh sách để `hh`/`ch` gỡ được tag format mới, đồng thời vẫn nhận các format cũ (`[haozxje-YYYYMMDD-HHMM]`, `[haoz-…]`, `haoz: [YYYYMMDD-HHMM]`). Không đổi phím hay hành vi gì khác — `hh` = cuối dòng, `ch` = đầu code, `cc` = comment thường.')
     call add(l:L, '  • (v7.360) FIX `cc` TRÊN VÙNG CHỌN CÓ DÒNG TRỐNG KHÔNG BỎ COMMENT ĐƯỢC (bạn haozxje báo 2026-12-28: "khi chọn nhiều dòng, có dòng trống, khi muốn bỏ comment thì không được"): `ToggleCommentRange()` cũ coi MỌI dòng trong vùng, kể cả dòng trống/space, là phải bắt đầu bằng comment leader -> có dòng trống là `all_commented = 0` mãi -> lần nào bấm `cc` cũng chạy nhánh COMMENT (còn thêm leader lên vùng đã comment). Nay bỏ qua dòng trống/chỉ có space (`content = substitute(getline(lnum), ''^\s*'', '''', '''')`; chỉ xét dòng `content != ''''`). Kèm `CommentRange()` chỉ thêm leader cho dòng CHƯA comment (`line !~ ''^\s*'' . cl`) -> vùng trộn không bị `// // code`. UncommentRange/CommentLine giữ nguyên.')
@@ -6901,7 +6948,7 @@ function! s:VimrcManualContent() abort
     call add(l:L, '  • RỜI INSERT KHI ĐỔI TAB / SPLIT (v7.265): đang Insert trong cửa sổ code mà bấm chuột sang TAB khác (thanh tab) hay sang SPLIT khác -> tự về Normal mode, không gõ nhầm vào file khác. Trước đây Vim GIỮ nguyên Insert ở cửa sổ mới. Cài bằng autocmd `TabEnter`/`WinEnter` -> `:stopinsert` (lệnh chính thức của Vim cho việc này, `:h :stopinsert`: "works like typing <Esc> in Insert mode"; không phải Insert thì không làm gì nên Normal / Terminal-Job / panel không bị đụng). Thoát Insert cũng là lúc autosave ghi buffer vừa rời.')
     call add(l:L, '  • TRONG GVIM, `.gvimrc` (version 1.0, nạp SAU file này) disable THÊM: `a h j k l s c v d x p o` (Normal) và `p d` (Visual) -> điều hướng bằng phím mũi tên/chuột.  `vim` trong terminal KHÔNG nạp .gvimrc nên các phím đó vẫn dùng bình thường.')
     call add(l:L, '  • `S-Del`    Delete current line (dd)')
-    call add(l:L, '  • `S-l`      Clear search highlight (:nohlsearch)')
+    call add(l:L, '  • `S-l`      Clear search highlight + highlight dòng đã đổi của :R/:D (HaozQuickClear: matchdelete + :nohlsearch)')
     call add(l:L, '')
 
     call add(l:L, '▶ NAVIGATION')
@@ -6967,8 +7014,8 @@ function! s:VimrcManualContent() abort
     call add(l:L, '')
 
     call add(l:L, '▶ QUICK REPLACE / DELETE (whole buffer, literal text)')
-    call add(l:L, '  • `:R <old> --- <new>`  Replace ALL literal occurrences of <old> with <new> (case-sensitive, symbol/space-safe). New text gets search-highlighted. Clear via `S-l`.')
-    call add(l:L, '  • `:D <text>`           Delete ALL literal occurrences of <text>. Affected FULL LINES get search-highlighted. Clear via `S-l`.')
+    call add(l:L, '  • `:R <old> --- <new>`  Replace ALL literal occurrences of <old> with <new> (case-sensitive, symbol/space-safe). Các DÒNG đã đổi được highlight (v7.364: matchaddpos nhóm Search — hiện ngay cả trên Vim 9.2/Windows, không chỉ dựa hlsearch). Clear via `S-l`.')
+    call add(l:L, '  • `:D <text>`           Delete ALL literal occurrences of <text>. Affected FULL LINES get highlighted (v7.364: matchaddpos nhóm Search). Clear via `S-l`.')
     call add(l:L, '')
 
     call add(l:L, '▶ MARK / BOOKMARK HIGHLIGHT (per-buffer, persistent)')
@@ -7018,6 +7065,7 @@ function! s:VimrcManualContent() abort
     call add(l:L, '  • BÔI ĐEN **KHÔNG** COPY — mặc định TẮT từ v7.274 (bật lại: `let g:haoz_sel_sync_plus = 1` đặt trước khi source, vd. dòng đầu `~/.gvimrc`):mặc định GVim/X11 chỉ ghi vùng chọn vào `*` (PRIMARY), KHÔNG vào `+` (CLIPBOARD) — nên `<C-v>` dán từ `+` không thấy gì. Cờ `P` của `''guioptions''` (= `autoselectplus`, Vim >= 8.2.4602) làm đúng việc đó; bản cũ hơn thì `s:SelSyncSoon()` (autocmd `CursorMoved`) chép `*` -> `+` sau khi NGỪNG di chuột ~120ms. Chỉ chạy khi đang bôi đen, không poll định kỳ. (v7.274) MẶC ĐỊNH TẮT HẲN: biến `g:haoz_sel_sync_plus` mặc định 0 — = 0 thì KHÔNG đặt cờ `P` và KHÔNG gắn autocmd `CursorMoved`, nên bôi đen không bao giờ ghi vào `+` (chỉ ghi `*` = PRIMARY như chuẩn X11, vì cờ `a` vẫn để nguyên; muốn tắt luôn PRIMARY: `:set guioptions-=a`). Lý do tắt: nó ghi đè `+` sau mỗi lần kéo chuột nên `Ctrl-C` copy xong mà kéo chuột là `<C-v>` dán ra nội dung CŨ. Bật lại bằng `let g:haoz_sel_sync_plus = 1`.')
     call add(l:L, '  • `<C-v>` DÁN VÀO TERMINAL (v7.268): trước đây `<C-v>` đi thẳng vào shell thành `^V` (quoted-insert của readline) nên "không dán được". `tnoremap <C-v> <C-w>"+` dùng cú pháp RIÊNG của Vim để đưa register vào job (`CTRL-W "`, `:h t_CTRL-W_quote`) — chạy ngay khi đang Terminal-Job, không phải thoát ra Normal rồi quay lại; lấy từ `+` = clipboard hệ thống. `<C-S-v>` map y hệt. Copy thì xem `<F6>`.')
     call add(l:L, '  • LĂN CHUỘT TRONG TERMINAL = CUỘN SCROLLBACK (v7.294, bạn haozxje yêu cầu 2026-12-05): ở Terminal-Job mode Vim đưa CHUỘT cho shell (`:h terminal-typing`) nên lăn chuột không cuộn gì được; hai mapping `tnoremap <ScrollWheelUp>` / `<ScrollWheelDown>` CHẶN cú lăn, thoát Job NGAY bằng `<C-\><C-n>` rồi THẢ LẠI chính phím lăn để Vim xử lý như cửa sổ thường (`set mouse=a` đã bật sẵn nên `''scroll''`/`scrolloff` ăn y như cửa sổ code) — phần sau `<C-\><C-n>` được Vim đọc tiếp ở mode MỚI, đúng như `tnoremap <F9>` đang dùng. ĐÁNH ĐỔI: sau khi lăn con trỏ nằm ở Terminal-NORMAL để GIỮ vị trí cuộn; (v7.294, hỏi tiếp cùng ngày) TỰ VỀ TERMINAL-JOB SAU KHI NGỪNG LĂN: mỗi cú lăn ARM timer `g:haoz_term_wheel_back_ms` (mặc định **250ms**), hết giờ mà vẫn ở cửa sổ terminal + Terminal-Normal thì `s:TermEnsureJob()` bơm `i` -> gõ tiếp luôn, KHÔNG phải bấm `i`/`<F8>`). VIM KHÔNG CÓ event "ngừng lăn" nên timer chính là cách đo khoảng ngừng; muốn về sớm hơn nữa thì hạ `g:haoz_term_wheel_back_ms` (150 = gần như tức thì), nhưng ĐỪNG đặt 0 với chế độ 1 — mỗi cú lăn vừa cuộn đã bị đá về đáy, không thấy gì (đúng lỗi chế độ 3 đã thử và bỏ). Công tắc `g:haoz_term_wheel_back`: **1** = MẶC ĐỊNH — timer: mỗi cú lăn ARM `g:haoz_term_wheel_back_ms` (**250ms**, cho phép `0`), hết giờ mà vẫn ở cửa sổ terminal + Terminal-Normal thì `s:TermEnsureJob()` bơm `i`; **2** = như 1 nhưng chỉ tự về khi đã cuộn TỚI ĐÁY buffer (`line(''w$'') >= line(''$'')`); **3** = về Job NGAY sau mỗi cú lăn, không timer (cú lăn là `<C-\><C-n>` + phím lăn + `i`) — GIỮ LÀM TUỲ CHỌN, trên máy này nó làm cú lăn "không ăn" vì vào lại Job là Vim vẽ lại phần đuôi terminal (|Terminal-Normal|: "the window will be updated to show the contents of the terminal"), đúng lỗi bạn haozxje báo 2026-12-05 "lăn chuột không được" -> chốt quay lại timer và giảm 800ms xuống 250ms; **0** = tắt (lăn xong tự bấm `i`). Lý do phải chọn: vào lại Job thì Vim LUÔN nhảy về đáy buffer nên không thể vừa giữ chỗ đang đọc vừa gõ tiếp. Hai đường bắt sự kiện, THIẾU MỘT LÀ TIMER KHÔNG BAO GIỜ CHẠY: `tnoremap <ScrollWheel*>` (cú lăn đầu lúc đang Job) và mapping `<buffer>` `<expr>` trong `s:TermSetupWindow()` (các cú lăn tiếp theo ở Terminal-Normal — arm timer rồi trả lại đúng phím lăn, kết quả `<expr>` không bị map lại nên không đệ quy). Lăn ở cửa sổ code/panel thì KHÔNG đổi gì.')
+    call add(l:L, '  • (v7.364) [Windows] mặc định `g:haoz_term_wheel_back = 2` (chỉ tự về Job khi cuộn TỚI ĐÁY): Vim 9.2 vào lại Terminal-Job là vẽ lại phần đuôi terminal nên mode 1 (250ms) làm cuộn giữa history bị nhảy về cuối (bạn haozxje báo 2026-12-30). Linux vẫn mặc định 1; muốn như cũ trên Windows: đặt `let g:haoz_term_wheel_back = 1` trước khi source.')
     call add(l:L, '  • TERMLIST WRAP + MÀU TÊN (v7.268): panel `__TermList__` đặt `wrap` + `linebreak` + `breakindentopt=shift:2` nên tên terminal dài (đường dẫn `/nobackup/...` do shell tự đặt vào title) XUỐNG DÒNG thay vì bị cắt ở mép phải — mỗi terminal vẫn là MỘT dòng buffer nên `b:haoz_tlist_rows`/`<CR>` không đổi. Tên terminal = `#ffffff` BOLD (`TermListName`, không đặt guibg: nền `#003366` chỉ dành cho dòng đang hiện).')
     call add(l:L, '  • TERMLIST MẤT MÀU KHI TOGGLE (fix v7.268): `s:TermListSetup()` chạy `setlocal filetype=termList` -> bắn event `FileType` -> `syntax/synload.vim` chạy `syntax clear` cho buffer (không có file `syntax/termList.vim` để nạp lại), mà cờ `b:haoz_tlist_syntax` cũ lại CHẶN lần khai báo thứ hai -> ẩn/hiện `<C-P>` vài lần là panel trắng không màu. Giờ mỗi lần setup đều `silent! syntax clear` rồi khai báo lại, không dùng cờ nữa.')
     call add(l:L, '  • GÕ `exit` Ở TERMINAL CUỐI -> DỌN DẢI TERMINAL (v7.268): Vim không có event báo job `:terminal` kết thúc (`TermClose` không tồn tại, `:terminal ++close` chỉ có từ 8.2) nên `s:TermExitWatch()` HỎI `term_getstatus()` mỗi `g:haoz_term_exit_ms` (500ms), chỉ chạy khi đang hiện cửa sổ terminal. Còn terminal khác sống -> chỉ vẽ lại panel; terminal CUỐI thoát -> đóng cửa sổ + ẨN LUÔN panel termlist (`s:TermListHide()`) + `bwipeout!` buffer + về cửa sổ code. Giữ scrollback: `let g:haoz_term_exit_wipe = 0`; tắt hẳn: `let g:haoz_term_exit_autoclose = 0`. (v7.272) THỰC TẾ CHÍNH VIM TỰ ĐÓNG CỬA SỔ: cả Vim 8.0 lẫn 9.x đóng cửa sổ terminal + xoá buffer NGAY khi shell thoát, TRƯỚC nhịp poll 500ms -> `s:TermAfterExit()` không chạy, panel termlist nằm lại một mình thành cột lẻ. Đã bắt thêm bằng event của Vim (`BufWipeout`/`BufDelete`/`BufHidden` của buffer terminal -> `s:TermGoneCheck()`, đợi 30ms): còn cửa sổ terminal thì bỏ qua; không còn panel thì bỏ qua; còn terminal KHÁC đang sống thì DỰNG LẠI terminal đó trong dải; terminal CUỐI cùng thì ẩn panel + về cửa sổ code (hàm `s:TermFocusCode()`).')
@@ -7216,7 +7264,10 @@ function! s:TermSetupWindow(buf) abort
     " Vim cuộn y như cũ. Kết quả của mapping `<expr>` KHÔNG bị map lại nên
     " không đệ quy. Chế độ 3 (về Job NGAY sau cú lăn, không timer) và 0 (tắt)
     " thì KHÔNG đặt mapping nào ở đây — phím lăn đi thẳng cho Vim như trước.
-    if get(g:, 'haoz_term_wheel_back', 1) == 1 || get(g:, 'haoz_term_wheel_back', 1) == 2
+    " (v7.364) MẶC ĐỊNH trên Windows = 2 (chỉ về Job khi đã cuộn tới đáy): Vim
+    " 9.2 vào lại Terminal-Job là vẽ lại phần ĐUÔI terminal -> bị nhảy về cuối
+    " ngay sau 250ms (bạn haozxje báo 2026-12-30). Linux vẫn mặc định 1 như cũ.
+    if index([1, 2], get(g:, 'haoz_term_wheel_back', has('win32') ? 2 : 1)) >= 0
         nnoremap <silent> <buffer> <expr> <ScrollWheelUp>
             \ <SID>TermWheelKey("\<ScrollWheelUp>")
         nnoremap <silent> <buffer> <expr> <ScrollWheelDown>
@@ -7606,7 +7657,9 @@ tnoremap <silent> <C-S-v> <C-w>"+
 "       lăn, kết quả `<expr>` không bị map lại nên không đệ quy và cú lăn vẫn
 "       cuộn y hệt Vim. Chế độ 3/0 thì KHÔNG đặt mapping `<buffer>` nào.
 " (Vim 8.0 trên máy đích: tên phím là `<ScrollWheelUp>`/`<ScrollWheelDown>`.)
-let s:term_wheel_mode  = get(g:, 'haoz_term_wheel_back', 1)
+" (v7.364) Windows mặc định chế độ 2 (chỉ tự về Job khi cuộn TỚI ĐÁY) vì Vim
+" 9.2 vẽ lại đuôi terminal mỗi lần vào Job -> cuộn giữa history bị nhảy về cuối.
+let s:term_wheel_mode  = get(g:, 'haoz_term_wheel_back', has('win32') ? 2 : 1)
 let s:term_wheel_timer = -1
 
 if s:term_wheel_mode == 3
