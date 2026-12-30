@@ -1,15 +1,50 @@
 " ╔══════════════════════════════════════════════════════════════════════════╗
 " ║  Author   : haozxje                                                      ║
-" ║  Version  : 7.360                                                        ║
-" ║  Modified : 2026-12-28                                                   ║
+" ║  Version  : 7.363                                                        ║
+" ║  Modified : 2026-12-30                                                   ║
 " ║  Desc     : Personal GVIM configuration — themes, keymaps, WinList       ║
 " ║             (always-on) + on-demand NERDTree, statusline with            ║
 " ║             [CL:TL], panel-aware tab label & window title, diff,         ║
 " ║             folding, auto-save, quick replace/delete, mark highlight.    ║
+" ║             v7.361: bản Windows (Win32) — giữ nguyên hành vi bản Linux. ║
+" ║             v7.362: HaozRunPs() public (dùng chung với _gvimrc).         ║
+" ║             v7.363: GỘP 1 bản dùng chung Windows + Linux:                ║
+" ║               ~/.vimrc + ~/.gvimrc + ~/.vim/ trên CẢ HAI máy;            ║
+" ║               trên Win32 tự thêm ~/.vim vào 'runtimepath'.               ║
 " ╚══════════════════════════════════════════════════════════════════════════╝
 
+" (v7.363) LAYOUT CHUNG: Windows chỉ tự thêm ~/vimfiles vào 'runtimepath',
+" KHÔNG thêm ~/.vim — nên (1) bỏ ~/vimfiles (bản cài cũ, nếu còn) khỏi rtp
+" để không nạp trùng plugin, (2) thêm ~/.vim (+ after) khi thư mục tồn tại.
+" Kết quả: máy Windows lẫn máy ảo Linux dùng chung .vimrc/.gvimrc/.vim/.
+if has('win32')
+    let s:oldvf = substitute(expand('~/vimfiles'), '\\', '/', 'g')
+    let s:newrtp = []
+    for s:p in split(&runtimepath, ',')
+        let s:pn = substitute(substitute(s:p, '\\', '/', 'g'), '/\+$', '', '')
+        if s:pn !=# s:oldvf && s:pn !=# s:oldvf . '/after'
+            call add(s:newrtp, s:p)
+        endif
+    endfor
+    let &runtimepath = join(s:newrtp, ',')
+    for s:haoz_rtp in [expand('~/.vim'), expand('~/.vim/after')]
+        if isdirectory(s:haoz_rtp)
+            if s:haoz_rtp =~# '[/\\]after$'
+                let &runtimepath = &runtimepath . ',' . s:haoz_rtp
+            else
+                let &runtimepath = s:haoz_rtp . ',' . &runtimepath
+            endif
+        endif
+    endfor
+    unlet! s:oldvf s:newrtp s:p s:pn s:haoz_rtp
+endif
+
 if has('gui_running')
-    autocmd GUIEnter * silent! call system("wmctrl -ir " . v:windowid . " -b add,maximized_vert,maximized_horz")
+    if has('unix')
+        autocmd GUIEnter * silent! call system("wmctrl -ir " . v:windowid . " -b add,maximized_vert,maximized_horz")
+    elseif has('win32')
+        autocmd GUIEnter * silent! call timer_start(10, {-> HaozWin32Maximize()})
+    endif
     silent! let &guifont     = 'JetBrains Mono NL:h9'
     silent! let &guifontwide = 'JetBrains Mono NL:h9'
 endif
@@ -18,9 +53,84 @@ let g:haoz_win_w = get(g:, 'haoz_win_w', 1600)
 let g:haoz_win_h = get(g:, 'haoz_win_h', 900)
 let s:haoz_screen = []
 
+" ── Win32 (Vim bản Windows) ─────────────────────────────────────────────────
+" Cùng chức năng với wmctrl/xprop/xrandr bên dưới nhưng gọi user32.dll qua
+" PowerShell -Command: v:windowid là HWND. Không dùng -ExecutionPolicy Bypass
+" (chạy được với policy mặc định Restricted). Code PS không chứa dấu " —
+" dấu " của C# DllImport dựng bằng [char]34.
+let s:haoz_ps_type = "Add-Type -Namespace H -Name W -MemberDefinition ('[DllImport(' + [char]34 + 'user32.dll' + [char]34 + ')] public static extern bool ShowWindow(IntPtr h,int c);[DllImport(' + [char]34 + 'user32.dll' + [char]34 + ')] public static extern bool IsZoomed(IntPtr h);[DllImport(' + [char]34 + 'user32.dll' + [char]34 + ')] public static extern bool SetWindowPos(IntPtr h,IntPtr a,int x,int y,int w,int hh,uint f);')"
+
+" Chạy 1 đoạn PowerShell (a:code) bằng cmd.exe, trả stdout đã cắt newline
+" ('' nếu lỗi). Public để _gvimrc dùng chung (cài font Win32).
+function! HaozRunPs(code) abort
+    let l:cmd = 'powershell -NoProfile -Command "' . a:code . '"'
+    " Luôn gọi qua cmd.exe (kể cả khi gvim mở từ bash: SHELL=bash -> 'shell'
+    " bị Vim lấy làm shell, shellxquote='"' sẽ phá dấu " của -Command).
+    let l:save = [&shell, &shellcmdflag, &shellxquote, &shellxescape]
+    try
+        let &shell = 'cmd.exe'
+        let &shellcmdflag = '/c'
+        " shellxquote rỗng + shellxescape rỗng: mọi ký tự đặc biệt của cmd nằm
+        " trong dấu " của -Command; để '(' thì Vim chèn ^ vào cả trong ngoặc kép.
+        let &shellxquote = ''
+        let &shellxescape = ''
+        let l:res = substitute(system(l:cmd), '[\r\n]\+$', '', '')
+        if get(g:, 'haoz_win_debug', 0)
+            let g:haoz_win_debug_last = l:res
+            let g:haoz_win_debug_cmd = l:cmd
+        endif
+        return l:res
+    catch
+        return ''
+    finally
+        " (gán từng cái — an toàn cả trên Vim 8.0 của máy ảo)
+        let &shell        = l:save[0]
+        let &shellcmdflag = l:save[1]
+        let &shellxquote  = l:save[2]
+        let &shellxescape = l:save[3]
+    endtry
+endfunction
+
+" Trả output của PowerShell (iszoom -> '1'/'0', screen -> 'WxH'), '' nếu lỗi.
+" action: max | restore [, x, y, w, h] | iszoom | screen
+function! s:HaozWin32Ps(action, ...) abort
+    let l:hwnd = string(v:windowid)
+    if a:action ==# 'max'
+        let l:code = s:haoz_ps_type . ';[H.W]::ShowWindow([IntPtr]' . l:hwnd . ',3)'
+    elseif a:action ==# 'restore'
+        let l:code = s:haoz_ps_type . ';[H.W]::ShowWindow([IntPtr]' . l:hwnd . ',9)'
+        if a:0 >= 4
+            let l:code .= ';[H.W]::SetWindowPos([IntPtr]' . l:hwnd
+                \ . ',[IntPtr]::Zero,' . a:1 . ',' . a:2 . ',' . a:3 . ',' . a:4 . ',20)'
+        endif
+    elseif a:action ==# 'iszoom'
+        let l:code = s:haoz_ps_type . ';[int][H.W]::IsZoomed([IntPtr]' . l:hwnd . ')'
+    elseif a:action ==# 'screen'
+        let l:code = "Add-Type -AssemblyName System.Windows.Forms;[System.Windows.Forms.Screen]::PrimaryScreen.Bounds.Width.ToString()+'x'+[System.Windows.Forms.Screen]::PrimaryScreen.Bounds.Height.ToString()"
+    else
+        return ''
+    endif
+    return HaozRunPs(l:code)
+endfunction
+
+function! s:HaozWin32IsZoomed() abort
+    return s:HaozWin32Ps('iszoom') ==# '1'
+endfunction
+
+function! HaozWin32Maximize() abort
+    call s:HaozWin32Ps('max')
+endfunction
+
 function! s:HaozScreenSize() abort
     if !empty(s:haoz_screen)
         return s:haoz_screen
+    endif
+    if has('win32')
+        let l:m = matchlist(s:HaozWin32Ps('screen'), '\(\d\+\)x\(\d\+\)')
+        if !empty(l:m)
+            let s:haoz_screen = [str2nr(l:m[1]), str2nr(l:m[2])]
+            return s:haoz_screen
+        endif
     endif
     for l:cmd in ['xrandr --current', 'xdpyinfo']
         let l:out = ''
@@ -44,6 +154,9 @@ function! s:HaozScreenSize() abort
 endfunction
 
 function! s:HaozIsMaximized() abort
+    if has('win32')
+        return s:HaozWin32IsZoomed()
+    endif
     let l:out = ''
     try
         let l:out = system('xprop -id ' . v:windowid . ' _NET_WM_STATE')
@@ -55,6 +168,17 @@ function! s:HaozIsMaximized() abort
 endfunction
 
 function! HaozToggleFullscreen() abort
+    if has('win32')
+        if s:HaozWin32IsZoomed()
+            let [l:sw, l:sh] = s:HaozScreenSize()
+            let l:x = max([0, (l:sw - g:haoz_win_w) / 2])
+            let l:y = max([0, (l:sh - g:haoz_win_h) / 2])
+            call s:HaozWin32Ps('restore', l:x, l:y, g:haoz_win_w, g:haoz_win_h)
+        else
+            call s:HaozWin32Ps('max')
+        endif
+        return
+    endif
     if s:HaozIsMaximized()
         let [l:sw, l:sh] = s:HaozScreenSize()
         let l:x = max([0, (l:sw - g:haoz_win_w) / 2])
@@ -77,16 +201,24 @@ set hlsearch
 set encoding=utf-8
 set fileencoding=utf-8
 set termencoding=utf-8
-set guifont=JetBrains\ Mono\ NL\ 9
+set guifont=JetBrains\ Mono\ NL:h9
 set ignorecase
 set smartcase
 set noautoread
 set shortmess+=A
 
-if !isdirectory(expand('~/.vim/swp'))
-    silent! call mkdir(expand('~/.vim/swp'), 'p')
+if has('win32')
+    let s:haoz_swp = expand('~/.vim/swp')
+    if !isdirectory(s:haoz_swp)
+        silent! call mkdir(s:haoz_swp, 'p')
+    endif
+    let &directory = escape(s:haoz_swp, ' ,') . '//,' . escape(expand('$TEMP'), ' ,') . '//'
+else
+    if !isdirectory(expand('~/.vim/swp'))
+        silent! call mkdir(expand('~/.vim/swp'), 'p')
+    endif
+    set directory=~/.vim/swp//,/tmp//
 endif
-set directory=~/.vim/swp//,/tmp//
 set nowritebackup
 set number
 set mouse=a
@@ -6876,6 +7008,7 @@ function! s:VimrcManualContent() abort
     call add(l:L, '  • `F7`   KÉO DẢI TERMINAL LÊN CAO NHẤT ⇄ VỀ ĐÚNG CỠ (v7.294, bạn haozxje yêu cầu 2026-12-05; TRƯỚC v7.294 `F7` lật vạch highlight cột `cursorcolumn` — NAY VẠCH CỘT KHÔNG CÒN PHÍM TẮT, hàm `HaozToggleCursorColumn()` vẫn giữ, gọi tay `:call HaozToggleCursorColumn()`, vạch vẫn mặc định BẬT): bấm `<F7>` -> cửa sổ terminal + panel `__TermList__` CAO LÊN `&lines - g:haoz_term_max_keep` (mặc định chừa 2 dòng cho vùng code, tối thiểu 1; đổi bằng `let g:haoz_term_max_keep = 8`), panel luôn cao BẰNG cửa sổ terminal; bấm `<F7>` lần nữa -> về ĐÚNG cỡ chuẩn `max([8, lines/4])` = 1/4 màn hình (`s:TermAreaFixHeights()`). Trạng thái đo bằng chiều cao THẬT (`winheight()`) chứ không lưu cờ, nên kéo tay vạch chia rồi bấm `<F7>` vẫn về đúng 1/4 trước khi phóng; dải đang ẨN thì `<F7>` mở luôn (hiện lại đúng shell cũ). Map ở Normal + Insert + Terminal: bấm khi đang GÕ trong shell thì đổi chiều cao xong TỰ bật lại Terminal-Job (`s:TermWake()`), không phải bấm `i`. Hàm `HaozTermMaxToggle()`, `s:TermAreaSetHeight()`, `s:TermNormalHeight()`. (v7.295) CỠ VỪA ĐẶT ĐƯỢC NHỚ: sau `<F7>` thì `s` / `n` / `<F9>` / `<C-P>` / `<CR>` / `q` KHÔNG kéo dải về 1/4 nữa (`s:TermAreaCapture()` đo rồi nhớ, `s:TermAreaWantH()` đọc lại) — trước v7.295 chúng dựng lại dải là mất cỡ vừa phóng. Muốn về đúng 1/4: `Enter` `Enter` (căn đều) hoặc `<F7>` lúc đang phóng. (`F4` vẫn trống.)')
     call add(l:L, '  • `F10`  Toggle GVim menu bar + toolbar')
     call add(l:L, '  • `F11`  FULL MÀN HÌNH ⇄ cửa sổ 1600x900 ở GIỮA màn hình Trạng thái lấy THẬT từ X11 (`xprop -id … _NET_WM_STATE`), không đoán theo biến nhớ: đang KHÔNG full -> bấm F11 là FULL trước; đang full -> bấm F11 mới thu về 1600x900. Độ phân giải: `xrandr --current`, không có thì `xdpyinfo`, cuối cùng 1920x1080 — CACHE lại nên chỉ đọc 1 lần.  Bỏ full + resize gộp trong MỘT lệnh `wmctrl` (không sleep) nên không bị delay. Đổi kích thước: `let g:haoz_win_w = 1600`, `g:haoz_win_h = 900`')
+    call add(l:L, '  • `F11` [Windows] (v7.361) cùng hành vi nhưng không cần wmctrl/xprop/xrandr: `s:HaozWin32Ps()` gọi PowerShell → user32.dll (ShowWindow/IsZoomed/SetWindowPos) với HWND = `v:windowid`; tự maximize lúc GUIEnter (timer 10ms), F11 đảo maximize ⇄ cửa sổ `g:haoz_win_w` x `g:haoz_win_h` ở giữa màn hình (kích thước màn hình lấy từ System.Windows.Forms). Gỡ lỗi: `let g:haoz_win_debug = 1` → chuỗi lệnh/kết quả ở `g:haoz_win_debug_cmd` / `g:haoz_win_debug_last`.')
     call add(l:L, '  • `F12`  Copy full file path to clipboard')
     call add(l:L, '  • `<C-P>` ẨN/HIỆN terminal tích hợp (một shell duy nhất): mở trong split dưới (1/4 màn hình), bấm lần nữa là ẩn (job vẫn chạy), mở lại đúng shell đó. Cần `+terminal` (`:echo has(''terminal'')` = 1). Đóng hẳn: `<C-\><C-N>` rồi `:bwipeout!`.')
     call add(l:L, '  • `<F8>` ĐẢO Job ⇄ Normal, Ở LẠI CỬA SỔ TERMINAL (v7.270 — trước đây F8 nhảy về cửa sổ code, bạn haozxje đổi lại): đang gõ trong terminal (Terminal-Job) bấm `<F8>` -> Terminal-Normal nhưng VẪN đứng trong cửa sổ terminal (lăn chuột, kéo thanh trượt, di chuyển/yank được — ở Job mode Vim đưa chuột cho shell nên cuộn không ăn); bấm `<F8>` lần nữa -> bật lại Terminal-Job ngay, không phải bấm `i`; còn đang ở cửa sổ code/panel thì `<F8>` nhảy VÀO cửa sổ terminal + Job như cũ. RA cửa sổ code: `<C-w>` rồi `<C-w>`, hoặc chuột, hoặc `<M-Left/Right>`. Hàm `HaozTermFocusToggle()` chỉ map cho Normal/Insert; `tnoremap <F8>` chỉ gửi `<C-\><C-n>` (gọi hàm thì hàm bật Job trở lại ngay).')
@@ -6924,6 +7057,7 @@ function! s:VimrcManualContent() abort
     call add(l:L, '  • CÁCH 1 (KHUYÊN — chỉ mở GVim 1 lần): cài bằng TERMINAL trước, rồi mới mở GVim: mkdir -p ~/.local/share/fonts && base64 -d ~/.vim/fonts.b64 | tar -xz -C ~/.local/share/fonts && fc-cache -f fc-list | grep -i jetbrains     (thấy 4 dòng là xong) Mở GVim lần đầu tiên ĐÃ có font, không cần mở lại.')
     call add(l:L, '')
     call add(l:L, '  • CÁCH 2 (lưới an toàn): quên bước trên thì .gvimrc tự giải nén + `fc-cache` vào `~/.local/share/fonts/haoz-vim`.  fontconfig chỉ đọc danh sách font LÚC TIẾN TRÌNH KHỞI ĐỘNG, nên nếu lần đó chưa nhận font thì mở lại GVim ĐÚNG 1 LẦN nữa (sau đó không bao giờ lặp lại — điều kiện !isdirectory() chặn). (Thực tế: .gvimrc cài xong rồi `set guifont` ngay sau, Vim truy vấn fontconfig tại thời điểm đó nên NHIỀU MÁY có font luôn ở lần mở đầu; nếu chưa có thì `:set guifont=JetBrains Mono:h5` lại trong phiên, hoặc mở lại 1 lần.)')
+    call add(l:L, '  • [Windows] (v7.361, tự động từ v7.362, gộp layout từ v7.363) Bỏ qua fontconfig: `.gvimrc` TỰ CÀI font lần đầu mở gvim (nếu chưa có `~/.vim/.fonts-installed`) từ 4 file `~/.vim/fonts/*.ttf` → chép vào `%LOCALAPPDATA%\Microsoft\Windows\Fonts`, ghi registry `HKCU\Software\Microsoft\Windows NT\CurrentVersion\Fonts` (JetBrains Mono NL Regular/Bold/Italic/Bold Italic), gọi AddFontResourceEx + broadcast WM_FONTCHANGE bằng PowerShell (`HaozRunPs()` trong .vimrc). Lần mở ĐẦU nếu font chưa kịp nhận thì mở lại gvim 1 lần nữa. `guifont` viết dạng `JetBrains Mono NL:h9` (Win32). Khối fc-cache trong `.gvimrc` chỉ chạy khi `!has(''win32'')`; trên máy Windows plugin nằm trong `~/.vim/` (được thêm vào ''runtimepath'') chứ không dùng ~/vimfiles.')
     call add(l:L, '')
     call add(l:L, '  • Kiểm tra: `fc-list | grep -i jetbrains`; nếu trống thì GVim vẫn chạy với Noto/DejaVu (không lỗi).')
     call add(l:L, '  • Cài bằng gói (không cần copy gì): `sudo apt install fonts-jetbrains-mono` (hoặc `dnf install jetbrains-mono-fonts`).')

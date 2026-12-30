@@ -1,7 +1,7 @@
 " ╔══════════════════════════════════════════════════════════════════════════╗
 " ║  Author   : haozxje                                                      ║
-" ║  Version  : 1.8                                                          ║
-" ║  Modified : 2026-11-19                                                   ║
+" ║  Version  : 1.11                                                         ║
+" ║  Modified : 2026-12-30                                                   ║
 " ║  Desc     : Phần RIÊNG của GVim, nạp SAU .vimrc (nên thắng mọi mapping   ║
 " ║             trùng trong .vimrc).  Nội dung: disable các phím Normal /    ║
 " ║             Visual dễ bấm nhầm (a h j k l s c v p d x o <Del>) để một    ║
@@ -26,7 +26,7 @@
 " Cài MỘT LẦN vào fontconfig của user; sau đó PHẢI MỞ LẠI GVim mới thấy font
 " (fontconfig chỉ đọc lúc tiến trình khởi động).
 let s:font_dest = expand('~/.local/share/fonts/haoz-vim')
-if has('gui_running') && !isdirectory(s:font_dest)
+if has('gui_running') && !isdirectory(s:font_dest) && !has('win32')
     if isdirectory(expand('~/.vim/fonts'))
                 \ && !empty(glob(expand('~/.vim/fonts') . '/*.ttf', 0, 1))
         call mkdir(s:font_dest, 'p')
@@ -44,8 +44,48 @@ if has('gui_running') && !isdirectory(s:font_dest)
 endif
 unlet! s:font_dest
 
-silent! set guifont=JetBrains\ Mono\ NL\ 9
-silent! set guifontwide=JetBrains\ Mono\ NL\ 9
+" ── FONT Windows: tự cài per-user 1 lần từ ~/.vim/fonts/*.ttf ───────────────
+" Chép 4 file .ttf vào %LOCALAPPDATA%\Microsoft\Windows\Fonts, ghi registry
+" HKCU (Fonts), AddFontResourceEx cho phiên hiện tại + broadcast WM_FONTCHANGE.
+" Xong thì tạo marker ~/.vim/.fonts-installed để các lần sau bỏ qua (lần
+" mở ĐẦU TIÊN nếu font chưa kịp nhận thì mở lại gvim 1 lần nữa là chắc).
+if (has('gui_running') || get(g:, 'haoz_font_force', 0)) && has('win32')
+    let s:wfonts = expand('~/.vim/fonts')
+    let s:wmark  = expand('~/.vim/.fonts-installed')
+    if !filereadable(s:wmark) && !empty(glob(s:wfonts . '/*.ttf', 0, 1))
+        let s:ps = "New-Item -ItemType Directory -Force -Path ($env:LOCALAPPDATA + '\\Microsoft\\Windows\\Fonts') | Out-Null;"
+            \ . "$d = $env:LOCALAPPDATA + '\\Microsoft\\Windows\\Fonts\\';"
+            \ . "$r = 'HKCU:\\Software\\Microsoft\\Windows NT\\CurrentVersion\\Fonts';"
+            \ . "Copy-Item -Path '" . s:wfonts . "\\*.ttf' -Destination $d -Force;"
+            \ . "New-ItemProperty -Path $r -Name 'JetBrains Mono NL Regular (TrueType)' -Value ($d + 'JetBrainsMonoNL-Regular.ttf') -PropertyType String -Force | Out-Null;"
+            \ . "New-ItemProperty -Path $r -Name 'JetBrains Mono NL Bold (TrueType)' -Value ($d + 'JetBrainsMonoNL-Bold.ttf') -PropertyType String -Force | Out-Null;"
+            \ . "New-ItemProperty -Path $r -Name 'JetBrains Mono NL Italic (TrueType)' -Value ($d + 'JetBrainsMonoNL-Italic.ttf') -PropertyType String -Force | Out-Null;"
+            \ . "New-ItemProperty -Path $r -Name 'JetBrains Mono NL Bold Italic (TrueType)' -Value ($d + 'JetBrainsMonoNL-BoldItalic.ttf') -PropertyType String -Force | Out-Null;"
+            \ . "Add-Type -Namespace H -Name F -MemberDefinition ('[DllImport(' + [char]34 + 'gdi32.dll' + [char]34 + ')] public static extern int AddFontResourceEx(string f,uint fl,IntPtr p);[DllImport(' + [char]34 + 'user32.dll' + [char]34 + ')] public static extern IntPtr SendMessageTimeout(IntPtr h,uint m,IntPtr w,IntPtr l,uint f,uint t,out IntPtr r);');"
+            \ . "[void][H.F]::AddFontResourceEx($d + 'JetBrainsMonoNL-Regular.ttf',0,[IntPtr]::Zero);"
+            \ . "[void][H.F]::AddFontResourceEx($d + 'JetBrainsMonoNL-Bold.ttf',0,[IntPtr]::Zero);"
+            \ . "[void][H.F]::AddFontResourceEx($d + 'JetBrainsMonoNL-Italic.ttf',0,[IntPtr]::Zero);"
+            \ . "[void][H.F]::AddFontResourceEx($d + 'JetBrainsMonoNL-BoldItalic.ttf',0,[IntPtr]::Zero);"
+            \ . "$z = [IntPtr]::Zero; [void][H.F]::SendMessageTimeout([IntPtr]0xffff,0x001D,[IntPtr]::Zero,[IntPtr]::Zero,2,1000,[ref]$z);"
+            \ . "Write-Output 'HAOZ_FONT_OK'"
+        let s:wout = exists('*HaozRunPs') ? HaozRunPs(s:ps) : ''
+        if get(g:, 'haoz_win_debug', 0)
+            let g:haoz_win_font_out = s:wout
+        endif
+        if s:wout =~# 'HAOZ_FONT_OK$'
+            call writefile(['installed ' . strftime('%Y-%m-%d %H:%M:%S')], s:wmark)
+        else
+            call writefile([s:wout], expand('~/.vim/.fonts-install.log'))
+        endif
+        unlet! s:ps s:wout
+    endif
+    unlet! s:wfonts s:wmark
+endif
+
+" (Windows: font cài 1 lần vào %LOCALAPPDATA%\Microsoft\Windows\Fonts + registry
+"  HKCU, không dùng fontconfig; cú pháp guifont phải là Name:h9)
+silent! set guifont=JetBrains\ Mono\ NL:h9
+silent! set guifontwide=JetBrains\ Mono\ NL:h9
 
 " ── Phím di chuyển / thao tác bị disable ở Normal mode ──────────────────────
 nnoremap a <Nop>
