@@ -1,6 +1,6 @@
 " ╔══════════════════════════════════════════════════════════════════════════╗
 " ║  Author   : haozxje                                                      ║
-" ║  Version  : 7.364                                                        ║
+" ║  Version  : 7.365                                                        ║
 " ║  Modified : 2026-12-30                                                   ║
 " ║  Desc     : Personal GVIM configuration — themes, keymaps, WinList       ║
 " ║             (always-on) + on-demand NERDTree, statusline with            ║
@@ -16,6 +16,8 @@
 " ║               text thuần mở đầu bằng số (`1 …`); :R/:D highlight bằng    ║
 " ║               matchaddpos (không phụ thuộc hlsearch); lăn chuột terminal ║
 " ║               trên Windows mặc định chế độ 2 (chỉ về Job khi tới đáy).   ║
+" ║             v7.365: font theo nền — Win32 `Name:h9`, GTK/Linux `Name 9`  ║
+" ║               (sửa lỗi font trên gvim máy ảo).                           ║
 " ╚══════════════════════════════════════════════════════════════════════════╝
 
 " (v7.363) LAYOUT CHUNG: Windows chỉ tự thêm ~/vimfiles vào 'runtimepath',
@@ -50,8 +52,16 @@ if has('gui_running')
     elseif has('win32')
         autocmd GUIEnter * silent! call timer_start(10, {-> HaozWin32Maximize()})
     endif
-    silent! let &guifont     = 'JetBrains Mono NL:h9'
-    silent! let &guifontwide = 'JetBrains Mono NL:h9'
+    " (v7.365) FONT theo nền: Win32 `Name:h9`; GTK/Linux phải `Name 9` (khoảng
+    " trắng) — GTK coi `:h9` là một phần TÊN font nên chọn ra font sai/thiếu
+    " dấu tiếng Việt (lỗi font bạn haozxje báo trên máy ảo 2026-12-30).
+    if has('win32')
+        silent! let &guifont     = 'JetBrains Mono NL:h9'
+        silent! let &guifontwide = 'JetBrains Mono NL:h9'
+    else
+        silent! let &guifont     = 'JetBrains Mono NL 9'
+        silent! let &guifontwide = 'JetBrains Mono NL 9'
+    endif
 endif
 
 let g:haoz_win_w = get(g:, 'haoz_win_w', 1600)
@@ -206,7 +216,11 @@ set hlsearch
 set encoding=utf-8
 set fileencoding=utf-8
 set termencoding=utf-8
-set guifont=JetBrains\ Mono\ NL:h9
+if has('win32')
+    set guifont=JetBrains\ Mono\ NL:h9
+else
+    set guifont=JetBrains\ Mono\ NL\ 9
+endif
 set ignorecase
 set smartcase
 set noautoread
@@ -7106,6 +7120,7 @@ function! s:VimrcManualContent() abort
     call add(l:L, '')
     call add(l:L, '  • CÁCH 2 (lưới an toàn): quên bước trên thì .gvimrc tự giải nén + `fc-cache` vào `~/.local/share/fonts/haoz-vim`.  fontconfig chỉ đọc danh sách font LÚC TIẾN TRÌNH KHỞI ĐỘNG, nên nếu lần đó chưa nhận font thì mở lại GVim ĐÚNG 1 LẦN nữa (sau đó không bao giờ lặp lại — điều kiện !isdirectory() chặn). (Thực tế: .gvimrc cài xong rồi `set guifont` ngay sau, Vim truy vấn fontconfig tại thời điểm đó nên NHIỀU MÁY có font luôn ở lần mở đầu; nếu chưa có thì `:set guifont=JetBrains Mono:h5` lại trong phiên, hoặc mở lại 1 lần.)')
     call add(l:L, '  • [Windows] (v7.361, tự động từ v7.362, gộp layout từ v7.363) Bỏ qua fontconfig: `.gvimrc` TỰ CÀI font lần đầu mở gvim (nếu chưa có `~/.vim/.fonts-installed`) từ 4 file `~/.vim/fonts/*.ttf` → chép vào `%LOCALAPPDATA%\Microsoft\Windows\Fonts`, ghi registry `HKCU\Software\Microsoft\Windows NT\CurrentVersion\Fonts` (JetBrains Mono NL Regular/Bold/Italic/Bold Italic), gọi AddFontResourceEx + broadcast WM_FONTCHANGE bằng PowerShell (`HaozRunPs()` trong .vimrc). Lần mở ĐẦU nếu font chưa kịp nhận thì mở lại gvim 1 lần nữa. `guifont` viết dạng `JetBrains Mono NL:h9` (Win32). Khối fc-cache trong `.gvimrc` chỉ chạy khi `!has(''win32'')`; trên máy Windows plugin nằm trong `~/.vim/` (được thêm vào ''runtimepath'') chứ không dùng ~/vimfiles.')
+    call add(l:L, '  • (v7.365) [Linux/GTK] cú pháp `guifont` phải là `JetBrains Mono NL 9` (khoảng trắng, size tính theo point của Pango); `:h9` CHỈ đúng trên Win32 — GTK coi `:h9` là một phần TÊN font nên lookup ra font khác/thiếu dấu tiếng Việt. `.vimrc`/`.gvimrc` nay rẽ nhánh `has(''win32'')` cho cả 4 chỗ set guifont/guifontwide.')
     call add(l:L, '')
     call add(l:L, '  • Kiểm tra: `fc-list | grep -i jetbrains`; nếu trống thì GVim vẫn chạy với Noto/DejaVu (không lỗi).')
     call add(l:L, '  • Cài bằng gói (không cần copy gì): `sudo apt install fonts-jetbrains-mono` (hoặc `dnf install jetbrains-mono-fonts`).')

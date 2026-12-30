@@ -1,6 +1,6 @@
 " ╔══════════════════════════════════════════════════════════════════════════╗
 " ║  Author   : haozxje                                                      ║
-" ║  Version  : 1.11                                                         ║
+" ║  Version  : 1.12                                                         ║
 " ║  Modified : 2026-12-30                                                   ║
 " ║  Desc     : Phần RIÊNG của GVim, nạp SAU .vimrc (nên thắng mọi mapping   ║
 " ║             trùng trong .vimrc).  Nội dung: disable các phím Normal /    ║
@@ -82,10 +82,17 @@ if (has('gui_running') || get(g:, 'haoz_font_force', 0)) && has('win32')
     unlet! s:wfonts s:wmark
 endif
 
-" (Windows: font cài 1 lần vào %LOCALAPPDATA%\Microsoft\Windows\Fonts + registry
-"  HKCU, không dùng fontconfig; cú pháp guifont phải là Name:h9)
-silent! set guifont=JetBrains\ Mono\ NL:h9
-silent! set guifontwide=JetBrains\ Mono\ NL:h9
+" (v7.365) FONT theo nền:
+"   • Win32: `Name:h9` (font cài per-user vào %LOCALAPPDATA%\Microsoft\Windows\Fonts).
+"   • GTK/Linux: PHẢI `Name 9` (khoảng trắng) — GTK coi `:h9` là phần tên font
+"     nên chọn font sai/thiếu dấu tiếng Việt (lỗi font máy ảo 2026-12-30).
+if has('win32')
+    silent! set guifont=JetBrains\ Mono\ NL:h9
+    silent! set guifontwide=JetBrains\ Mono\ NL:h9
+else
+    silent! set guifont=JetBrains\ Mono\ NL\ 9
+    silent! set guifontwide=JetBrains\ Mono\ NL\ 9
+endif
 
 " ── Phím di chuyển / thao tác bị disable ở Normal mode ──────────────────────
 nnoremap a <Nop>
